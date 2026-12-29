@@ -1,0 +1,153 @@
+// 3D world: the real streets as the ground, with characters standing where players really are.
+(function () {
+  let renderer, scene, cam, root, sun, hemi, box, centre = null, me = null, yaw = 0, dist = 22, last = 0, onTap = null;
+  const things = new Map();
+  const mat = (c, glow) => new THREE.MeshLambertMaterial({ color: c, emissive: glow ? c : 0x000000, emissiveIntensity: glow ? 0.55 : 0 });
+  function mesh(g, m, x, y, z, parent) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; }
+  const local = p => ({ x: (p.lng - centre.lng) * 111320 * Math.cos(centre.lat * Math.PI / 180), z: -(p.lat - centre.lat) * 111320 });
+
+  function label(text, color) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+    const g = c.getContext('2d'); g.font = 'bold 46px system-ui,sans-serif'; g.textAlign = 'center';
+    const w = Math.min(500, g.measureText(text).width + 36);
+    g.fillStyle = 'rgba(8,12,24,.82)'; g.fillRect(256 - w / 2, 14, w, 68); g.fillStyle = color || '#fff'; g.fillText(text, 256, 64, 480);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+    s.scale.set(5.6, 1.05, 1); s.renderOrder = 10; return s;
+  }
+  // Original "explorer" character: coat, round head, peaked cap, legs that walk
+  function explorer(color) {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const coat = mat(color), dark = mat(0x222a3a), skin = mat(0xd9a066);
+    const legs = [-0.22, 0.22].map(x => { const hip = new THREE.Group(); hip.position.set(x, 0.85, 0); mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.85, 10), dark, 0, -0.42, 0, hip); body.add(hip); return hip; });
+    mesh(new THREE.CylinderGeometry(0.33, 0.52, 1.05, 14), coat, 0, 1.33, 0, body);
+    const arms = [-1, 1].map(k => { const sh = new THREE.Group(); sh.position.set(k * 0.45, 1.75, 0); sh.rotation.z = k * 0.18; mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.8, 8), coat, 0, -0.38, 0, sh); body.add(sh); return sh; });
+    mesh(new THREE.SphereGeometry(0.34, 18, 14), skin, 0, 2.18, 0, body);
+    mesh(new THREE.SphereGeometry(0.36, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), coat, 0, 2.27, 0, body);
+    mesh(new THREE.BoxGeometry(0.42, 0.07, 0.3), coat, 0, 2.3, 0.42, body);
+    [-0.12, 0.12].forEach(x => mesh(new THREE.SphereGeometry(0.045, 8, 6), dark, x, 2.19, 0.32, body));
+    const ring = mesh(new THREE.RingGeometry(0.75, 0.95, 32), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }), 0, 0.06, 0, g);
+    ring.rotation.x = -Math.PI / 2;
+    g.scale.setScalar(1.35);
+    g.userData.anim = (t, moving) => {
+      const a = moving ? Math.sin(t * 9) * 0.7 : 0;
+      legs[0].rotation.x = a; legs[1].rotation.x = -a; arms[0].rotation.x = -a; arms[1].rotation.x = a;
+      body.position.y = moving ? Math.abs(Math.sin(t * 9)) * 0.08 : Math.sin(t * 2) * 0.03;
+    };
+    return g;
+  }
+  function beacon(color, radius) {
+    const g = new THREE.Group();
+    const gem = mesh(new THREE.OctahedronGeometry(0.75), mat(color, true), 0, 2.4, 0, g);
+    const beam = mesh(new THREE.CylinderGeometry(0.35, 0.8, 16, 20, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }), 0, 8, 0, g);
+    beam.castShadow = false;
+    const ring = mesh(new THREE.RingGeometry(radius - 0.35, radius, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }), 0, 0.05, 0, g);
+    ring.rotation.x = -Math.PI / 2;
+    g.userData.anim = t => { gem.rotation.y = t * 1.5; gem.position.y = 2.4 + Math.sin(t * 2.5) * 0.35; };
+    return g;
+  }
+  function body(color) {
+    const g = new THREE.Group(), e = explorer(color);
+    e.rotation.x = -Math.PI / 2; e.position.set(0, 0.6, 1.4); g.add(e);
+    const pool = mesh(new THREE.CircleGeometry(1.9, 32), new THREE.MeshBasicMaterial({ color: 0x5b0f16 }), 0, 0.03, 0, g); pool.rotation.x = -Math.PI / 2;
+    return g;
+  }
+  function plaza(radius) {
+    const g = new THREE.Group();
+    mesh(new THREE.CylinderGeometry(1.6, 1.8, 0.5, 28), mat(0x3a4a6b), 0, 0.25, 0, g);
+    mesh(new THREE.SphereGeometry(0.6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xe4572e, true), 0, 0.5, 0, g);
+    const wall = mesh(new THREE.CylinderGeometry(radius, radius, 1.2, 96, 1, true), new THREE.MeshBasicMaterial({ color: 0x35c8ff, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }), 0, 0.6, 0, g);
+    wall.castShadow = false; return g;
+  }
+  function ground() {
+    const base = mesh(new THREE.PlaneGeometry(1600, 1600), mat(0x2c4a3a), 0, -0.08, 0, root); base.rotation.x = -Math.PI / 2; base.receiveShadow = true;
+    const grid = new THREE.GridHelper(600, 120, 0x4f7a63, 0x3b604d); grid.position.y = -0.05; root.add(grid);
+    const z = 19, n = 2 ** z, lat = centre.lat * Math.PI / 180;
+    const tx = (centre.lng + 180) / 360 * n, ty = (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n;
+    const size = 40075016.686 * Math.cos(lat) / n, loader = new THREE.TextureLoader(), span = 4;
+    for (let dx = -span; dx <= span; dx++) for (let dy = -span; dy <= span; dy++) {
+      const x = Math.floor(tx) + dx, y = Math.floor(ty) + dy;
+      loader.load('https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png', tex => {
+        tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+        const t = mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshLambertMaterial({ map: tex }), (x + 0.5 - tx) * size, 0, (y + 0.5 - ty) * size, root);
+        t.rotation.x = -Math.PI / 2; t.receiveShadow = true; t.castShadow = false;
+      });
+    }
+  }
+  function init(el, tap) {
+    box = el; onTap = tap;
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; el.appendChild(renderer.domElement);
+    scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(55, 1, 0.5, 900);
+    hemi = new THREE.HemisphereLight(0xcfe4ff, 0x35402f, 1.9); scene.add(hemi);
+    sun = new THREE.DirectionalLight(0xfff0d0, 2.2); sun.position.set(30, 55, 20); sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60 }); scene.add(sun, sun.target);
+    let down = null, pinch = 0;
+    const cv = renderer.domElement; cv.style.touchAction = 'none';
+    const pts = new Map();
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); down = { x: e.clientX, y: e.clientY, moved: false }; pinch = 0; };
+    cv.onpointermove = e => {
+      const old = pts.get(e.pointerId); if (!old) return; pts.set(e.pointerId, e);
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) dist = Math.max(10, Math.min(90, dist * pinch / d)); pinch = d; if (down) down.moved = true; return; }
+      yaw -= (e.clientX - old.clientX) * 0.008; if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
+    };
+    cv.onpointercancel = e => pts.delete(e.pointerId);
+    cv.onpointerup = e => {
+      pts.delete(e.pointerId);
+      if (!down || down.moved || !onTap || !centre) return;
+      const r = cv.getBoundingClientRect(), ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), cam);
+      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+      if (hit) onTap({ lat: centre.lat - hit.z / 111320, lng: centre.lng + hit.x / (111320 * Math.cos(centre.lat * Math.PI / 180)) });
+    };
+    requestAnimationFrame(frame);
+  }
+  function frame(ms) {
+    requestAnimationFrame(frame);
+    if (!me || !box.offsetParent) return;
+    const t = ms / 1000, dt = Math.min(0.1, t - last || 0.016); last = t;
+    const w = box.clientWidth, h = box.clientHeight;
+    if (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.floor(h * renderer.getPixelRatio())) { renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    for (const o of things.values()) {
+      const dx = o.to.x - o.obj.position.x, dz = o.to.z - o.obj.position.z, d = Math.hypot(dx, dz), k = Math.min(1, dt * 3);
+      o.obj.position.x += dx * k; o.obj.position.z += dz * k;
+      if (o.walks && d > 0.25) o.obj.rotation.y = Math.atan2(dx, dz);
+      if (o.obj.userData.anim) o.obj.userData.anim(t, o.walks && d > 0.25);
+    }
+    const mine = things.get('me').obj.position;
+    cam.position.set(mine.x + Math.sin(yaw) * dist * 0.75, dist * 0.7, mine.z + Math.cos(yaw) * dist * 0.75);
+    cam.lookAt(mine.x, 1.5, mine.z);
+    sun.position.set(mine.x + 30, 55, mine.z + 20); sun.target.position.copy(mine);
+    renderer.render(scene, cam);
+  }
+  // items: [{key, kind, pos, color, name}]
+  window.World = {
+    update(el, state, pos, items, tap) {
+      if (!renderer) init(el, tap);
+      const key = state.gameId;
+      if (!root || root.userData.key !== key) {
+        if (root) scene.remove(root);
+        root = new THREE.Group(); root.userData.key = key; scene.add(root); things.clear(); centre = state.centre; ground();
+        const p = plaza(state.settings.playRadius); root.add(p);
+      }
+      me = pos;
+      const seen = new Set();
+      for (const it of items) {
+        const k = it.key, sig = it.kind + it.color + it.name; seen.add(k);
+        let o = things.get(k);
+        const to = local(it.pos);
+        if (!o || o.sig !== sig) {
+          if (o) root.remove(o.obj);
+          const obj = it.kind === 'player' ? explorer(it.color) : it.kind === 'body' ? body(it.color) : beacon(it.color, it.radius);
+          if (it.name) { const s = label(it.name, it.text); s.position.y = it.kind === 'player' ? 3.2 : 4.4; obj.add(s); }
+          obj.position.set(to.x, 0, to.z); root.add(obj);
+          o = { obj, sig, walks: it.kind === 'player' }; things.set(k, o);
+        }
+        o.to = to;
+      }
+      for (const [k, o] of things) if (!seen.has(k)) { root.remove(o.obj); things.delete(k); }
+      const sky = state.dark ? 0x02030a : state.sabotage ? 0x4a1620 : 0x86b9e8;
+      scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, state.dark ? 14 : 60, state.dark ? 40 : 230);
+      hemi.intensity = state.dark ? 0.25 : 1.9; sun.intensity = state.dark ? 0.1 : 2.2;
+    }
+  };
+})();

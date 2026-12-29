@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Street Impostor</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#0f1420;--card:#1b2333;--line:#2e3a52;--text:#eef2fa;--dim:#97a4bd;--go:#3bb273;--bad:#e4572e;--warn:#f2c14e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:30px;margin:24px 0 4px}h2{font-size:17px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+input,select,button{font:inherit;color:var(--text);background:#121927;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+input:not([type=checkbox]),select{width:100%}
+button{cursor:pointer;font-weight:600}
+button:disabled{opacity:.4}
+.go{background:var(--go);border-color:var(--go);color:#06210f}.bad{background:var(--bad);border-color:var(--bad)}.warn{background:var(--warn);border-color:var(--warn);color:#2b1f00}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.row>.grow{flex:1;min-width:0}
+.dim{color:var(--dim);font-size:13px}
+.dot{width:14px;height:14px;border-radius:50%;display:inline-block;border:2px solid #0008;flex:none}
+#map{height:46vh;border-radius:14px;border:1px solid var(--line);margin:12px 0;z-index:0}
+.bar{height:10px;background:#121927;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--go)}
+#over{position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:2000;display:none}
+#toast{position:fixed;left:12px;right:12px;bottom:14px;background:#fff;color:#111;padding:12px 14px;border-radius:12px;z-index:3000;display:none;font-weight:600}
+.pin{border-radius:50%;border:3px solid #fff;box-shadow:0 1px 5px #000a}
+.tag{font-size:11px;font-weight:700;background:#111c;color:#fff;border:0;border-radius:6px;padding:1px 6px}
+[hidden]{display:none!important}
+#world{height:58vh;border-radius:18px;overflow:hidden;border:1px solid var(--line);margin:12px 0;position:relative}
+#world canvas{display:block}
+#splash{position:fixed;inset:0;z-index:2500;display:none;place-content:center;text-align:center;background:radial-gradient(circle,#24304f,#05070d);font-size:18px;pointer-events:none}
+#splash b{font-size:46px;display:block;animation:pop .6s cubic-bezier(.2,1.8,.4,1)}
+@keyframes pop{from{transform:scale(.2);opacity:0}}
+#flash{position:fixed;inset:0;background:#c1121f;opacity:0;pointer-events:none;z-index:2600;transition:opacity .9s}
+#shot{position:fixed;inset:0;z-index:2700;background:#000;display:none;flex-direction:column}
+#shot video{flex:1;min-height:0;width:100%;object-fit:contain}
+#shot .row{padding:14px}
+button{transition:transform .08s}button:active{transform:scale(.95)}
+</style>
+</head>
+<body>
+<main>
+  <section id="home">
+    <h1>Street Impostor</h1>
+    <p class="dim">A real-world hide, task and bluff game for 3 to 15 players.</p>
+    <div class="card">
+      <input id="name" maxlength="16" placeholder="Your name">
+      <div class="row"><button class="go grow" id="create">Create room</button></div>
+      <div class="row"><input class="grow" id="code" maxlength="5" placeholder="Room code" style="text-transform:uppercase"><button id="join">Join</button></div>
+    </div>
+    <p class="dim">Play only in a safe open area you are allowed to be in. No roads, rooftops or water. Your location is shown to players in your room. Task photos go to Google AI to be checked, so keep people out of them.</p>
+  </section>
+
+  <section id="room" hidden>
+    <div class="row"><h2 class="grow" id="title"></h2><button id="leave">Leave</button></div>
+    <div class="dim" id="gps">Waiting for location...</div>
+    <div id="status"></div>
+    <div id="map"></div>
+    <div id="world" hidden></div>
+    <div id="actions"></div>
+    <div id="tasks"></div>
+
+    <div id="lobby" hidden>
+      <div class="card"><h2>Players</h2><div id="players"></div></div>
+      <div id="hostOnly">
+        <details class="card"><summary><b>Game settings</b></summary><div id="settings"></div></details>
+        <div class="card"><h2>Tasks in this room</h2>
+          <p class="dim">Tap "Place", then tap the map to choose where a task happens. Tasks you don't place get a random spot, so check the area is safe.</p>
+          <div id="pool"></div>
+          <h2 style="margin-top:14px">Make a task</h2>
+          <input id="tTitle" maxlength="50" placeholder="Task name, e.g. Water the plant">
+          <div class="row">
+            <select class="grow" id="tType"><option value="photo">AI photo check</option><option value="stay">Stay at the spot</option><option value="code">Enter a code</option></select>
+            <select class="grow" id="tLen"><option value="short">Short</option><option value="long">Long</option><option value="common">Common</option></select>
+          </div>
+          <input id="tCheck" maxlength="200" placeholder="What must the photo show?">
+          <input id="tSecs" type="number" min="5" max="180" value="20" placeholder="Seconds to stay" hidden>
+          <div class="row"><label class="grow"><input type="checkbox" id="tVisual"> Visual task (others nearby can see it)</label><button id="tAdd">Add task</button></div>
+        </div>
+        <button class="go" id="start" style="width:100%">Start game</button>
+      </div>
+      <p class="dim" id="waiting">Waiting for the host to start.</p>
+    </div>
+  </section>
+</main>
+<div id="over"><main id="overIn"></main></div>
+<div id="toast"></div>
+<div id="splash"></div><div id="flash"></div>
+<div id="shot"><video id="video" autoplay playsinline muted></video><div class="row"><button class="grow" id="shotCancel">Cancel</button><button class="grow go" id="shotTake">Capture</button></div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="three.min.js"></script>
+<script src="scene.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Add ?p=2, ?p=3 to the address to test several players on one device
+const KEY = 'si' + (new URLSearchParams(location.search).get('p') || '');
+let session = JSON.parse(localStorage.getItem(KEY) || 'null');
+let state = null, gps = null, fake = null, placing = null, photoTask = null, lastNote = 0, lastGame = null, lastPhase = null;
+let map = null, layer = null, centred = false;
+const cache = {};
+
+// Only rewrite a block when its content changes, so taps are not lost between updates
+function paint(id, html) { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } }
+function toast(text) { const t = $('toast'); t.textContent = text; t.style.display = 'block'; clearTimeout(t.timer); t.timer = setTimeout(() => t.style.display = 'none', 4500); }
+let audio = null;
+function sound(notes, type) {
+  try {
+    audio = audio || new AudioContext(); audio.resume();
+    notes.forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.14;
+      o.type = type || 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.32);
+    });
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', () => { try { audio = audio || new AudioContext(); audio.resume(); } catch (e) {} });
+function splash(title, sub, color) {
+  $('splash').innerHTML = '<div><b style="color:' + color + '">' + title + '</b>' + sub + '</div>';
+  $('splash').style.display = 'grid'; setTimeout(() => $('splash').style.display = 'none', 3000);
+}
+function flash() { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.85; setTimeout(() => { f.style.transition = 'opacity .9s'; f.style.opacity = 0; }, 120); sound([220, 140, 80], 'sawtooth'); }
+let wasAlive = true, wasSabotage = false;
+function buzz() { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+const myPos = () => (state && state.settings.testMode && fake) || gps;
+function metres(a, b) {
+  const r = Math.PI / 180;
+  const h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(h));
+}
+
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Server error'), { status: res.status });
+  return data;
+}
+async function act(action) {
+  try {
+    const r = await post('/api/act', { ...session, pos: myPos(), action });
+    if (r.error) toast(r.error);
+    await sync();
+  } catch (e) { toast(e.message); }
+}
+
+function watchLocation() {
+  if (!navigator.geolocation) { $('gps').textContent = 'This browser has no GPS.'; return; }
+  navigator.geolocation.watchPosition(
+    p => { gps = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; },
+    e => { $('gps').textContent = 'Location blocked or unavailable: ' + e.message + '. Allow location for this site.'; },
+    { enableHighAccuracy: true, maximumAge: 1000 });
+}
+let wake = null;
+async function keepAwake() { try { if (navigator.wakeLock && (!wake || wake.released)) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && session) keepAwake(); });
+
+async function enter(path) {
+  try {
+    const name = $('name').value.trim();
+    localStorage.setItem('siName', name);
+    session = await post(path, { name, code: $('code').value.trim() });
+    localStorage.setItem(KEY, JSON.stringify(session));
+    centred = false; keepAwake(); await sync();
+  } catch (e) { toast(e.message); }
+}
+function goHome() {
+  session = null; state = null; localStorage.removeItem(KEY);
+  $('home').hidden = false; $('room').hidden = true; $('over').style.display = 'none';
+}
+
+let syncing = false;
+async function sync() {
+  if (!session || syncing) return;
+  syncing = true;
+  const mine = session;
+  try {
+    const v = await post('/api/sync', { ...mine, pos: myPos() });
+    if (session === mine) { state = v; render(); }
+  } catch (e) {
+    if (e.status === 410) { goHome(); toast(e.message); }
+    else $('gps').textContent = 'Connection lost, retrying...';
+  } finally { syncing = false; }
+}
+async function loop() { await sync(); setTimeout(loop, 1500); }
+
+function makeMap(p) {
+  map = L.map('map').setView([p.lat, p.lng], 19);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  layer = L.layerGroup().addTo(map);
+  map.on('click', e => {
+    const spot = { lat: e.latlng.lat, lng: e.latlng.lng };
+    if (placing) { act({ type: 'placeTask', id: placing, spot }); placing = null; toast('Task placed.'); }
+    else if (state && state.settings.testMode) { fake = { ...spot, acc: 0 }; sync(); }
+  });
+}
+function mark(pos, color, size, label) {
+  const icon = L.divIcon({ className: '', iconSize: [size, size], html: '<div class="pin" style="width:' + size + 'px;height:' + size + 'px;background:' + color + '"></div>' });
+  const m = L.marker([pos.lat, pos.lng], { icon }).addTo(layer);
+  if (label) m.bindTooltip(label, { permanent: true, direction: 'top', className: 'tag' });
+}
+function drawMap() {
+  const p = myPos(), v = state;
+  $('map').hidden = v.phase !== 'lobby'; $('world').hidden = v.phase === 'lobby';
+  if (!p) return;
+  const me = v.players.find(x => x.id === v.me.id);
+  if (v.phase !== 'lobby') {
+    const r = v.settings.taskDistance;
+    const items = [{ key: 'me', kind: 'player', pos: p, color: me.color, name: 'You' }];
+    v.players.forEach(o => o.pos && items.push({ key: o.id, kind: 'player', pos: o.pos, color: o.color, name: o.name, text: o.impostor ? '#ff6b6b' : '#fff' }));
+    v.me.tasks.forEach(t => !t.done && items.push({ key: 't' + t.id, kind: 'beacon', pos: t.spot, color: '#ffd23f', name: t.title, radius: r }));
+    v.bodies.forEach(b => items.push({ key: 'b' + b.id, kind: 'body', pos: b, color: b.color, name: 'Body: ' + b.name }));
+    if (v.sabotage) v.sabotage.spots.forEach((x, i) => items.push({ key: 's' + i, kind: 'beacon', pos: x, color: '#ff3b3b', name: v.sabotage.kind === 'lights' ? 'Lights switch' : 'Reactor', radius: r }));
+    World.update($('world'), v, p, items, spot => { if (state.settings.testMode) { fake = { ...spot, acc: 0 }; sync(); } });
+    return;
+  }
+  if (!window.L) return;
+  if (!map) makeMap(p);
+  map.invalidateSize();
+  if (!centred) { map.setView([p.lat, p.lng], 19); centred = true; }
+  layer.clearLayers();
+  mark(p, me.color, 20, 'You');
+  v.tasks.forEach(t => t.spot && mark(t.spot, '#f2c14e', 12, esc(t.title)));
+}
+
+function btn(action, text, cls, off) {
+  return '<button class="grow ' + (cls || '') + '" data-a="' + esc(JSON.stringify(action)) + '"' + (off ? ' disabled' : '') + '>' + text + '</button>';
+}
+
+function renderActions() {
+  const v = state, m = v.me, s = v.settings, p = myPos();
+  if (v.phase !== 'playing' || !p) { paint('actions', ''); paint('tasks', ''); return; }
+  const close = (o, limit) => o && metres(p, o) - Math.min((p.acc || 0) / 2, 8) <= limit;
+  let a = '';
+  if (m.alive) {
+    v.bodies.forEach(b => { if (close(b, s.reportDistance)) a += btn({ type: 'report', id: b.id }, 'Report ' + esc(b.name), 'warn'); });
+    a += btn({ type: 'meeting' }, 'Meeting (' + m.meetingsLeft + ')' + (m.meetingIn ? ' ' + m.meetingIn + 's' : ''), 'warn', !m.meetingsLeft || m.meetingIn > 0 || v.sabotage || !close(v.centre, s.reportDistance));
+  }
+  if (m.impostor) {
+    if (m.alive) v.players.forEach(o => {
+      if (o.alive && !o.impostor && close(o.pos, s.killDistance)) a += btn({ type: 'kill', id: o.id }, 'Kill ' + esc(o.name) + (m.killIn ? ' ' + m.killIn + 's' : ''), 'bad', m.killIn > 0);
+    });
+    a += '<span class="dim" style="width:100%">Kill ' + (m.killIn ? 'ready in ' + m.killIn + 's' : 'is ready. Get within ' + s.killDistance + ' m.') + '</span>';
+    if (s.sabotage && !v.sabotage) ['lights', 'reactor'].forEach(k => a += btn({ type: 'sabotage', kind: k }, 'Sabotage ' + k + (m.sabotageIn ? ' ' + m.sabotageIn + 's' : ''), 'bad', m.sabotageIn > 0));
+  }
+  if (v.sabotage && v.sabotage.kind === 'lights' && m.alive && close(v.sabotage.spots[0], s.taskDistance)) a += btn({ type: 'fixLights' }, 'Fix lights', 'go');
+  paint('actions', '<div class="row">' + a + '</div>');
+
+  let h = '<div class="card"><h2>' + (m.impostor ? 'Fake tasks (pretend)' : 'Your tasks') + '</h2>';
+  m.tasks.forEach(t => {
+    const d = Math.round(metres(p, t.spot)), here = close(t.spot, s.taskDistance);
+    h += '<div class="row"><div class="grow"><b>' + (t.done ? '&#10003; ' : '') + esc(t.title) + '</b><div class="dim">' + (t.done ? 'Done' : d + ' m away') +
+      (t.type === 'photo' && !t.done ? ' &middot; show: ' + esc(t.check) : '') + (t.type === 'code' && !t.done && here ? ' &middot; code: <b>' + t.code + '</b>' : '') + '</div></div>';
+    if (!t.done && !m.impostor) {
+      if (m.stay && m.stay.id === t.id) h += '<span>Hold still ' + m.stay.left + 's</span>';
+      else h += '<button data-task="' + t.id + '"' + (here && !m.busy ? '' : ' disabled') + '>' + (t.type === 'photo' ? (m.busy ? 'Checking...' : 'Take photo') : t.type === 'stay' ? 'Start ' + t.seconds + 's' : 'Type code') + '</button>';
+    }
+    h += '</div>';
+  });
+  paint('tasks', h + '</div>');
+}
+
+const LABELS = { impostors:'Impostors', confirmEjects:'Confirm ejects', meetings:'Emergency meetings each', meetingCooldown:'Meeting cooldown (s)', discussionTime:'Discussion time (s)', votingTime:'Voting time (s)', anonymousVotes:'Anonymous votes', killCooldown:'Kill cooldown (s)', killDistance:'Kill distance (m)', crewVision:'Crewmate vision (m)', impostorVision:'Impostor vision (m)', reportDistance:'Report / button distance (m)', taskBar:'Task bar updates', visualTasks:'Visual tasks', commonTasks:'Common tasks', longTasks:'Long tasks', shortTasks:'Short tasks', taskDistance:'Task distance (m)', playRadius:'Play area radius (m)', sabotage:'Sabotage', sabotageCooldown:'Sabotage cooldown (s)', reactorTime:'Reactor time (s)', aiCheck:'AI photo checking', testMode:'Test mode (tap map to move)' };
+function buildSettings() {
+  $('settings').innerHTML = Object.entries(LABELS).map(([k, label]) => {
+    let input;
+    if (k === 'taskBar') input = '<select data-s="taskBar"><option value="always">Always</option><option value="meetings">Meetings only</option><option value="never">Never</option></select>';
+    else if (typeof state.settings[k] === 'boolean') input = '<input type="checkbox" data-s="' + k + '">';
+    else input = '<input type="number" data-s="' + k + '">';
+    return '<label class="row"><span class="grow">' + label + '</span><span style="width:' + (k === 'taskBar' ? 160 : 90) + 'px;text-align:right">' + input + '</span></label>';
+  }).join('');
+}
+function renderLobby() {
+  const v = state;
+  paint('players', v.players.map(o => '<div class="row"><span class="dot" style="background:' + o.color + '"></span><span class="grow">' + esc(o.name) + (o.id === v.me.id ? ' (you)' : '') +
+    '</span><span class="dim">' + (!o.online ? 'offline' : o.located ? 'GPS ready' : 'no GPS yet') + '</span>' + (v.me.host && o.id !== v.me.id ? '<button data-a="' + esc(JSON.stringify({ type: 'kick', id: o.id })) + '">Remove</button>' : '') + '</div>').join(''));
+  $('hostOnly').hidden = !v.me.host; $('waiting').hidden = v.me.host;
+  if (!v.me.host) return;
+  if (!$('settings').children.length) buildSettings();
+  document.querySelectorAll('[data-s]').forEach(el => {
+    if (el === document.activeElement) return;
+    if (el.type === 'checkbox') el.checked = v.settings[el.dataset.s]; else el.value = v.settings[el.dataset.s];
+  });
+  paint('pool', (v.settings.aiCheck && !v.ai ? '<p class="dim">No AI key on the server, so photos are accepted without checking.</p>' : '') + v.tasks.map(t =>
+    '<div class="row"><div class="grow">' + esc(t.title) + '<div class="dim">' + t.len + ' &middot; ' + t.type + (t.spot ? ' &middot; placed' : ' &middot; random spot') + '</div></div>' +
+    '<button data-place="' + t.id + '">Place</button><button data-a="' + esc(JSON.stringify({ type: 'delTask', id: t.id })) + '">&times;</button></div>').join(''));
+}
+
+function renderOverlay() {
+  const v = state, box = $('over');
+  if (v.phase !== 'meeting' && v.phase !== 'ended') { box.style.display = 'none'; cache.overIn = null; $('overIn').innerHTML = ''; return; }
+  box.style.display = 'block';
+  if (v.phase === 'ended') {
+    paint('overIn', '<h1>' + (v.winner === 'crew' ? 'Crewmates win' : 'Impostors win') + '</h1><p>' + esc(v.reason) + '</p><div class="card">' +
+      v.players.map(o => '<div class="row"><span class="dot" style="background:' + o.color + '"></span><span class="grow">' + esc(o.name) + '</span><b>' + (o.impostor ? 'Impostor' : 'Crewmate') + '</b></div>').join('') +
+      '</div><div class="row">' + (v.me.host ? btn({ type: 'again' }, 'Play again', 'go') : '<span class="dim">Waiting for the host.</span>') + btn({ type: 'leave' }, 'Leave') + '</div>');
+    return;
+  }
+  if (!$('mHead')) {
+    cache.overIn = null;
+    $('overIn').innerHTML = '<div id="mHead"></div><div class="card" id="mVotes"></div><div class="card"><div id="mChat" style="max-height:32vh;overflow:auto"></div><div class="row"><input class="grow" id="chatText" maxlength="200" placeholder="Say something"><button id="chatSend">Send</button></div></div>';
+    ['mHead', 'mVotes', 'mChat'].forEach(k => cache[k] = null);
+  }
+  const m = v.meeting;
+  paint('mHead', '<h1>' + (m.body ? 'Body reported' : 'Emergency meeting') + '</h1><p>' + esc(m.by) + (m.body ? ' found ' + esc(m.body) + '.' : ' pressed the button.') + ' Everyone walk to the meeting point.</p><p><b>' +
+    (m.stage === 'discuss' ? 'Discuss: ' : m.stage === 'vote' ? 'Vote: ' : 'Result: ') + m.left + 's</b></p>');
+  if (m.stage === 'result') paint('mVotes', '<h2>' + esc(m.result.text) + '</h2>' + m.result.lines.map(l => '<div>' + esc(l) + '</div>').join(''));
+  else {
+    const can = m.stage === 'vote' && v.me.alive && !m.myVote;
+    paint('mVotes', v.players.map(o => '<div class="row"><span class="dot" style="background:' + o.color + '"></span><span class="grow" style="' + (o.alive ? '' : 'text-decoration:line-through;opacity:.5') + '">' + esc(o.name) +
+      (m.voted.includes(o.id) ? ' <span class="dim">voted</span>' : '') + '</span>' + (o.alive ? '<button class="' + (m.myVote === o.id ? 'go' : '') + '" data-a="' + esc(JSON.stringify({ type: 'vote', id: o.id })) + '"' + (can ? '' : ' disabled') + '>Vote</button>' : '') + '</div>').join('') +
+      '<div class="row">' + btn({ type: 'vote', id: 'skip' }, 'Skip vote', m.myVote === 'skip' ? 'go' : '', !can) + '</div>' + (v.me.alive ? '' : '<p class="dim">You are a ghost. Only ghosts see your messages.</p>'));
+  }
+  paint('mChat', m.chat.map(c => '<div><b style="color:' + c.color + '">' + esc(c.name) + (c.ghost ? ' (ghost)' : '') + ':</b> ' + esc(c.text) + '</div>').join('') || '<span class="dim">No messages yet.</span>');
+}
+
+function render() {
+  const v = state;
+  $('home').hidden = true; $('room').hidden = false; $('lobby').hidden = v.phase !== 'lobby';
+  $('title').textContent = 'Room ' + v.code;
+  const p = myPos();
+  $('gps').textContent = p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'GPS accuracy about ' + Math.round(p.acc || 0) + ' m. Keep this screen open.' : 'Waiting for location. Allow location access.';
+  if (v.phase !== lastPhase) { if (v.phase === 'meeting') { buzz(); sound([660, 660, 880], 'square'); }
+    if (v.phase === 'ended') sound([523, 659, 784, 1047]); if (v.phase === 'playing') centred = false; lastPhase = v.phase; }
+  let status = '';
+  if (v.phase === 'playing') {
+    if (v.gameId !== lastGame) { lastGame = v.gameId; lastNote = 0; splash(v.me.impostor ? 'IMPOSTOR' : 'CREWMATE', v.me.impostor ? 'Blend in. Hunt quietly.' : 'Finish your tasks. Trust no one.', v.me.impostor ? '#ff5d5d' : '#57e39a'); sound(v.me.impostor ? [196, 185, 147] : [392, 523, 659, 784]); buzz(); wasAlive = true; }
+    if (wasAlive && !v.me.alive) { flash(); buzz(); }
+    wasAlive = v.me.alive;
+    if (v.sabotage && !wasSabotage) sound([880, 440, 880, 440], 'square');
+    wasSabotage = !!v.sabotage;
+    (v.me.notes || []).forEach(n => { if (n.n > lastNote) { lastNote = n.n; toast(n.text); buzz(); sound([784, 1047]); } });
+    status = '<div class="card"><b style="color:' + (v.me.impostor ? 'var(--bad)' : 'var(--go)') + '">' + (v.me.impostor ? 'Impostor' : 'Crewmate') + (v.me.alive ? '' : ' (ghost)') + '</b>' +
+      (v.progress ? '<div class="dim">All tasks: ' + v.progress.done + ' / ' + v.progress.total + '</div><div class="bar"><i style="width:' + (v.progress.total ? 100 * v.progress.done / v.progress.total : 0) + '%"></i></div>' : '') +
+      (v.sabotage ? '<p style="color:var(--bad)"><b>' + (v.sabotage.kind === 'lights' ? (v.dark ? 'LIGHTS OUT. Go to the switch to fix.' : 'Lights are sabotaged.') : 'REACTOR: two players, one at each point. ' + v.sabotage.left + 's') + '</b></p>' : '') + '</div>';
+  }
+  paint('status', status);
+  drawMap(); renderActions();
+  if (v.phase === 'lobby') renderLobby();
+  renderOverlay();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.a) {
+    const a = JSON.parse(b.dataset.a);
+    if (a.type === 'leave') { act(a).then(goHome); return; }
+    act(a);
+  } else if (b.dataset.place) {
+    placing = b.dataset.place; $('map').scrollIntoView({ behavior: 'smooth' }); toast('Tap the map where this task happens.');
+  } else if (b.dataset.task) {
+    const t = state.me.tasks.find(x => x.id === b.dataset.task);
+    if (t.type === 'stay') act({ type: 'stay', id: t.id });
+    else if (t.type === 'code') { const code = prompt('Type the access code shown under the task'); if (code) act({ type: 'code', id: t.id, code: code.trim() }); }
+    else openCamera(t.id);
+  } else if (b.id === 'chatSend') {
+    const text = $('chatText').value.trim(); $('chatText').value = ''; if (text) act({ type: 'chat', text });
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'chatText') $('chatSend').click(); });
+document.addEventListener('change', e => {
+  const k = e.target.dataset.s;
+  if (k) act({ type: 'settings', settings: { [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value } });
+});
+let stream = null;
+function closeCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; $('shot').style.display = 'none'; }
+async function openCamera(taskId) {
+  photoTask = taskId;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    $('video').srcObject = stream; $('shot').style.display = 'flex';
+  } catch (e) { toast('Camera unavailable. Allow camera access and try again.'); }
+}
+$('shotCancel').onclick = closeCamera;
+$('shotTake').onclick = () => {
+  const v = $('video'); if (!v.videoWidth) return;
+  const k = Math.min(1, 900 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+  c.width = v.videoWidth * k; c.height = v.videoHeight * k; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  closeCamera(); toast('Checking your photo...');
+  act({ type: 'photo', id: photoTask, image: c.toDataURL('image/jpeg', 0.7) });
+};
+$('tType').onchange = () => { $('tCheck').hidden = $('tType').value !== 'photo'; $('tSecs').hidden = $('tType').value !== 'stay'; };
+$('tAdd').onclick = () => {
+  act({ type: 'addTask', task: { title: $('tTitle').value, type: $('tType').value, len: $('tLen').value, check: $('tCheck').value, seconds: $('tSecs').value, visual: $('tVisual').checked } });
+  $('tTitle').value = ''; $('tCheck').value = '';
+};
+$('start').onclick = () => act({ type: 'start' });
+$('create').onclick = () => enter('/api/create');
+$('join').onclick = () => enter('/api/join');
+$('leave').onclick = () => { if (confirm('Leave this room?')) act({ type: 'leave' }).then(goHome); };
+
+$('name').value = localStorage.getItem('siName') || '';
+watchLocation();
+if (session) keepAwake();
+loop();
+</script>
+</body>
+</html>
