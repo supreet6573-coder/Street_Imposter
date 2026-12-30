@@ -92,7 +92,7 @@ function start(room) {
     if (!list.length) list = shuffle(room.tasks).slice(0, 1);
     Object.assign(p, {
       impostor: imps.has(p.id), alive: true, meetingsLeft: s.meetings, killAt: now() + s.killCooldown * 1000,
-      tasks: list.map(t => ({ id: t.id, done: false, code: String(1000 + crypto.randomInt(9000)) })), notes: [], noteSeq: 0, stay: null, busy: false
+      tasks: list.map(t => ({ id: t.id, done: false, code: String(1000 + crypto.randomInt(9000)) })), notes: [], noteSeq: 0, stay: null, busy: false, stats: { tasks: 0, kills: 0, good: 0, walked: 0 }, mark: p.pos
     });
   }
   Object.assign(room, {
@@ -142,6 +142,10 @@ function tally(room) {
       text = out.name + ' was ejected.';
       if (room.settings.confirmEjects) text = out.name + (out.impostor ? ' was an Impostor.' : ' was not an Impostor.');
     }
+  }
+  for (const [voter, choice] of Object.entries(m.votes)) {
+    const a = room.players.find(p => p.id === voter), b = room.players.find(p => p.id === choice);
+    if (a && b && b.impostor && !a.impostor) a.stats.good++;
   }
   const nameOf = k => k === 'skip' ? 'Skip' : (room.players.find(p => p.id === k) || {}).name || '?';
   const lines = Object.entries(counts).map(([k, n]) => {
@@ -204,6 +208,7 @@ async function checkPhoto(criteria, image, ref) {
 
 function finishTask(room, p, mine) {
   mine.done = true;
+  p.stats.tasks++;
   p.stay = null;
   const task = room.tasks.find(t => t.id === mine.id);
   if (task.visual && room.settings.visualTasks && !p.impostor && p.alive) {
@@ -271,6 +276,7 @@ async function act(room, p, a) {
       if (!near(p.pos, v.pos, s.killDistance)) return 'Too far away.';
       v.alive = false;
       v.stay = null;
+      p.stats.kills++;
       p.killAt = t + s.killCooldown * 1000;
       room.bodies.push({ id: v.id, name: v.name, color: v.color, lat: v.pos.lat, lng: v.pos.lng });
       note(v, 'You were eliminated by an impostor. Stay silent. You can still do tasks as a ghost.');
@@ -405,7 +411,16 @@ function view(room, p) {
       voted: Object.keys(m.votes), chat: m.chat.filter(c => !c.ghost || !p.alive)
     };
   }
-  if (ended) Object.assign(v, { winner: room.winner, reason: room.reason });
+  if (ended) {
+    const best = (title, key, unit, filter) => {
+      const top = room.players.filter(o => o.stats && (!filter || filter(o))).sort((a, b) => b.stats[key] - a.stats[key])[0];
+      return top && top.stats[key] >= 1 ? { title, name: top.name, color: top.color, value: Math.round(top.stats[key]) + ' ' + unit } : null;
+    };
+    Object.assign(v, { winner: room.winner, reason: room.reason, awards: [
+      best('Task Master', 'tasks', 'tasks done', o => !o.impostor), best('Best Detective', 'good', 'correct votes'),
+      best('Silent Hunter', 'kills', 'kills', o => o.impostor), best('Marathon Runner', 'walked', 'metres walked')
+    ].filter(Boolean) });
+  }
   return v;
 }
 
@@ -463,6 +478,11 @@ async function handle(req, res) {
   if (!p) return reply(res, 410, { error: 'You are no longer in that room.' });
   room.seen = p.last = now();
   if (validPos(body.pos)) p.pos = { lat: body.pos.lat, lng: body.pos.lng, acc: Math.max(0, Number(body.pos.acc) || 0) };
+  // Distance walked, ignoring GPS jitter and jumps
+  if (room.phase === 'playing' && p.stats && p.pos) {
+    const d = p.mark ? metres(p.mark, p.pos) : 0;
+    if (!p.mark || d > 4) { if (d < 40) p.stats.walked += d; p.mark = p.pos; }
+  }
   tick(room);
   checkStay(room, p);
   if (url === '/api/sync') return reply(res, 200, view(room, p));

@@ -38,18 +38,40 @@ button:disabled{opacity:.4}
 #shot video{flex:1;min-height:0;width:100%;object-fit:contain}
 #shot .row{padding:14px}
 button{transition:transform .08s}button:active{transform:scale(.95)}
+body{background:radial-gradient(900px 500px at 50% -10%,#25345c,#0b0f1a 60%) fixed}
+.card{background:linear-gradient(160deg,#202a40,#161d2d);box-shadow:0 8px 24px #0006;animation:rise .35s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+button.go{background:linear-gradient(#57e39a,#2fa76a);box-shadow:0 4px 0 #1c6b43}
+button.bad{background:linear-gradient(#ff6b5c,#c9352a);box-shadow:0 4px 0 #7a1d17}
+button.warn{background:linear-gradient(#ffd966,#e9a91f);box-shadow:0 4px 0 #8f660c}
+#radar{width:210px;height:210px;margin:8px auto;border-radius:50%;position:relative;overflow:hidden;border:2px solid #35c8ff88;box-shadow:0 0 40px #35c8ff44;
+background:repeating-radial-gradient(circle,transparent 0 33px,#35c8ff33 34px 35px),#0c1628}
+#radar::before{content:"";position:absolute;inset:0;background:conic-gradient(#35c8ff88,transparent 25%);animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#radar i{position:absolute;width:16px;height:16px;border-radius:50%;border:3px solid #fff;animation:blink 1.5s ease-in-out infinite alternate}
+@keyframes blink{to{transform:scale(1.35);opacity:.55}}
+.logo{text-align:center;font-weight:900;letter-spacing:2px;line-height:1;margin:14px 0 6px;font-size:40px;text-shadow:0 4px 0 #0009}
+.logo span{display:block;font-size:52px;color:#ff5d4d}
+.big{width:100%;padding:15px;font-size:17px}
+#help{position:fixed;inset:0;z-index:2800;background:#05070ddd;display:none;place-items:center;padding:18px}
+#help .card{width:100%;max-width:420px;text-align:center}
+.award{display:flex;gap:10px;align-items:center;margin:10px 0;text-align:left}
+.confetti{position:fixed;top:-12px;width:8px;height:14px;z-index:2900;pointer-events:none;animation:fall 3s linear forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
 </style>
 </head>
 <body>
 <main>
   <section id="home">
-    <h1>Street Impostor</h1>
-    <p class="dim">A real-world hide, task and bluff game for 3 to 15 players.</p>
+    <div class="logo">STREET<span>IMPOSTOR</span></div>
+    <p class="dim" style="text-align:center">Run. Bluff. Vote. Your street is the map.</p>
+    <div id="radar"><i style="left:58px;top:60px;background:#e4572e"></i><i style="left:138px;top:84px;background:#3bb273;animation-delay:.4s"></i><i style="left:84px;top:140px;background:#2e86ab;animation-delay:.8s"></i></div>
     <div class="card">
       <input id="name" maxlength="16" placeholder="Your name">
-      <div class="row"><button class="go grow" id="create">Create room</button></div>
+      <div class="row"><button class="go big" id="create">Create room</button></div>
       <div class="row"><input class="grow" id="code" maxlength="5" placeholder="Room code" style="text-transform:uppercase"><button id="join">Join</button></div>
     </div>
+    <button class="big" id="howto">How to play</button>
     <p class="dim">Play only in a safe open area you are allowed to be in. No roads, rooftops or water. Your location is shown to players in your room. Task photos go to Google AI to be checked, so keep people out of them.</p>
   </section>
 
@@ -88,6 +110,7 @@ button{transition:transform .08s}button:active{transform:scale(.95)}
 </main>
 <div id="over"><main id="overIn"></main></div>
 <div id="toast"></div>
+<div id="help"><div class="card"><h2 id="helpTitle"></h2><p id="helpText"></p><p class="dim" id="helpStep"></p><div class="row"><button class="grow" id="helpClose">Close</button><button class="grow go" id="helpNext">Next</button></div></div></div>
 <div id="splash"></div><div id="flash"></div>
 <div id="shot"><video id="video" autoplay playsinline muted></video><div class="row"><button class="grow" id="shotCancel">Cancel</button><button class="grow go" id="shotTake">Capture</button></div></div>
 
@@ -166,6 +189,25 @@ async function enter(path) {
     localStorage.setItem(KEY, JSON.stringify(session));
     centred = false; keepAwake(); await sync();
   } catch (e) { toast(e.message); }
+}
+const HELP = [
+  ['1. Gather', 'One player creates a room and shares the code. Meet in a safe open ground. You need 3 or more players.'],
+  ['2. Secret roles', 'Most players are Crewmates. A few are secret Impostors. Do not show your screen to anyone.'],
+  ['3. Do tasks', 'Walk to the yellow beacons, or take the photo the task asks for. AI checks your photo.'],
+  ['4. Impostors', 'Get close to a crewmate and press Kill. Sabotage lights or the reactor to cause panic.'],
+  ['5. Meetings', 'Report a body or call a meeting. Talk, then vote. Vote out every Impostor or finish all tasks to win.']
+];
+let step = 0;
+function showHelp(i) { step = i; $('help').style.display = 'grid'; $('helpTitle').textContent = HELP[i][0]; $('helpText').textContent = HELP[i][1]; $('helpStep').textContent = (i + 1) + ' of ' + HELP.length; $('helpNext').textContent = i === HELP.length - 1 ? 'Got it' : 'Next'; }
+$('howto').onclick = () => showHelp(0);
+$('helpClose').onclick = () => $('help').style.display = 'none';
+$('helpNext').onclick = () => step === HELP.length - 1 ? $('help').style.display = 'none' : showHelp(step + 1);
+function confetti() {
+  for (let i = 0; i < 70; i++) {
+    const c = document.createElement('i'); c.className = 'confetti';
+    c.style.cssText = 'left:' + Math.random() * 100 + 'vw;background:hsl(' + Math.random() * 360 + ',90%,60%);animation-delay:' + Math.random() + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 4200);
+  }
 }
 function goHome() {
   session = null; state = null; localStorage.removeItem(KEY);
@@ -296,7 +338,7 @@ function renderOverlay() {
   if (v.phase === 'ended') {
     paint('overIn', '<h1>' + (v.winner === 'crew' ? 'Crewmates win' : 'Impostors win') + '</h1><p>' + esc(v.reason) + '</p><div class="card">' +
       v.players.map(o => '<div class="row"><span class="dot" style="background:' + o.color + '"></span><span class="grow">' + esc(o.name) + '</span><b>' + (o.impostor ? 'Impostor' : 'Crewmate') + '</b></div>').join('') +
-      '</div><div class="row">' + (v.me.host ? btn({ type: 'again' }, 'Play again', 'go') : '<span class="dim">Waiting for the host.</span>') + btn({ type: 'leave' }, 'Leave') + '</div>');
+      '</div>' + ((v.awards || []).length ? '<div class="card"><h2>Awards</h2>' + v.awards.map(a => '<div class="award"><span class="dot" style="background:' + a.color + ';width:30px;height:30px"></span><div><b>' + a.title + '</b><div class="dim">' + esc(a.name) + ' &middot; ' + a.value + '</div></div></div>').join('') + '</div>' : '') + '<div class="row">' + (v.me.host ? btn({ type: 'again' }, 'Play again', 'go') : '<span class="dim">Waiting for the host.</span>') + btn({ type: 'leave' }, 'Leave') + '</div>');
     return;
   }
   if (!$('mHead')) {
@@ -324,7 +366,7 @@ function render() {
   const p = myPos();
   $('gps').textContent = p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'GPS accuracy about ' + Math.round(p.acc || 0) + ' m. Keep this screen open.' : 'Waiting for location. Allow location access.';
   if (v.phase !== lastPhase) { if (v.phase === 'meeting') { buzz(); sound([660, 660, 880], 'square'); }
-    if (v.phase === 'ended') sound([523, 659, 784, 1047]); if (v.phase === 'playing') centred = false; lastPhase = v.phase; }
+    if (v.phase === 'ended') { sound([523, 659, 784, 1047]); confetti(); } if (v.phase === 'playing') centred = false; lastPhase = v.phase; }
   let status = '';
   if (v.phase === 'playing') {
     if (v.gameId !== lastGame) { lastGame = v.gameId; lastNote = 0; splash(v.me.impostor ? 'IMPOSTOR' : 'CREWMATE', v.me.impostor ? 'Blend in. Hunt quietly.' : 'Finish your tasks. Trust no one.', v.me.impostor ? '#ff5d5d' : '#57e39a'); sound(v.me.impostor ? [196, 185, 147] : [392, 523, 659, 784]); buzz(); wasAlive = true; }
