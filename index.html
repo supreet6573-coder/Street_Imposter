@@ -72,10 +72,11 @@ button{transition:transform .08s}button:active{transform:scale(.95)}
           <h2 style="margin-top:14px">Make a task</h2>
           <input id="tTitle" maxlength="50" placeholder="Task name, e.g. Water the plant">
           <div class="row">
-            <select class="grow" id="tType"><option value="photo">AI photo check</option><option value="stay">Stay at the spot</option><option value="code">Enter a code</option></select>
+            <select class="grow" id="tType"><option value="photo">AI photo check</option><option value="any">AI photo, anywhere (no location)</option><option value="stay">Stay at the spot</option><option value="code">Enter a code</option></select>
             <select class="grow" id="tLen"><option value="short">Short</option><option value="long">Long</option><option value="common">Common</option></select>
           </div>
           <input id="tCheck" maxlength="200" placeholder="What must the photo show?">
+          <div class="row" id="tRefRow"><button id="tRef" class="grow">Take reference photo (optional)</button><img id="tRefImg" alt="Reference" style="height:56px;border-radius:8px" hidden></div>
           <input id="tSecs" type="number" min="5" max="180" value="20" placeholder="Seconds to stay" hidden>
           <div class="row"><label class="grow"><input type="checkbox" id="tVisual"> Visual task (others nearby can see it)</label><button id="tAdd">Add task</button></div>
         </div>
@@ -210,7 +211,7 @@ function drawMap() {
     const r = v.settings.taskDistance;
     const items = [{ key: 'me', kind: 'player', pos: p, color: me.color, name: 'You' }];
     v.players.forEach(o => o.pos && items.push({ key: o.id, kind: 'player', pos: o.pos, color: o.color, name: o.name, text: o.impostor ? '#ff6b6b' : '#fff' }));
-    v.me.tasks.forEach(t => !t.done && items.push({ key: 't' + t.id, kind: 'beacon', pos: t.spot, color: '#ffd23f', name: t.title, radius: r }));
+    v.me.tasks.forEach(t => !t.done && t.spot && items.push({ key: 't' + t.id, kind: 'beacon', pos: t.spot, color: '#ffd23f', name: t.title, radius: r }));
     v.bodies.forEach(b => items.push({ key: 'b' + b.id, kind: 'body', pos: b, color: b.color, name: 'Body: ' + b.name }));
     if (v.sabotage) v.sabotage.spots.forEach((x, i) => items.push({ key: 's' + i, kind: 'beacon', pos: x, color: '#ff3b3b', name: v.sabotage.kind === 'lights' ? 'Lights switch' : 'Reactor', radius: r }));
     World.update($('world'), v, p, items, spot => { if (state.settings.testMode) { fake = { ...spot, acc: 0 }; sync(); } });
@@ -250,9 +251,9 @@ function renderActions() {
 
   let h = '<div class="card"><h2>' + (m.impostor ? 'Fake tasks (pretend)' : 'Your tasks') + '</h2>';
   m.tasks.forEach(t => {
-    const d = Math.round(metres(p, t.spot)), here = close(t.spot, s.taskDistance);
-    h += '<div class="row"><div class="grow"><b>' + (t.done ? '&#10003; ' : '') + esc(t.title) + '</b><div class="dim">' + (t.done ? 'Done' : d + ' m away') +
-      (t.type === 'photo' && !t.done ? ' &middot; show: ' + esc(t.check) : '') + (t.type === 'code' && !t.done && here ? ' &middot; code: <b>' + t.code + '</b>' : '') + '</div></div>';
+    const d = t.anywhere ? 0 : Math.round(metres(p, t.spot)), here = t.anywhere || close(t.spot, s.taskDistance);
+    h += '<div class="row"><div class="grow"><b>' + (t.done ? '&#10003; ' : '') + esc(t.title) + '</b><div class="dim">' + (t.done ? 'Done' : t.anywhere ? 'Anywhere' : d + ' m away') +
+      (t.type === 'photo' && !t.done ? ' &middot; show: ' + esc(t.check) : '') + (t.type === 'code' && !t.done && here ? ' &middot; code: <b>' + t.code + '</b>' : '') + '</div>' + (t.ref && !t.done ? '<img alt="Find this" src="ref/' + v.code + '/' + t.ref + '" style="width:120px;border-radius:8px;margin-top:4px">' : '') + '</div>';
     if (!t.done && !m.impostor) {
       if (m.stay && m.stay.id === t.id) h += '<span>Hold still ' + m.stay.left + 's</span>';
       else h += '<button data-task="' + t.id + '"' + (here && !m.busy ? '' : ' disabled') + '>' + (t.type === 'photo' ? (m.busy ? 'Checking...' : 'Take photo') : t.type === 'stay' ? 'Start ' + t.seconds + 's' : 'Type code') + '</button>';
@@ -284,8 +285,8 @@ function renderLobby() {
     if (el.type === 'checkbox') el.checked = v.settings[el.dataset.s]; else el.value = v.settings[el.dataset.s];
   });
   paint('pool', (v.settings.aiCheck && !v.ai ? '<p class="dim">No AI key on the server, so photos are accepted without checking.</p>' : '') + v.tasks.map(t =>
-    '<div class="row"><div class="grow">' + esc(t.title) + '<div class="dim">' + t.len + ' &middot; ' + t.type + (t.spot ? ' &middot; placed' : ' &middot; random spot') + '</div></div>' +
-    '<button data-place="' + t.id + '">Place</button><button data-a="' + esc(JSON.stringify({ type: 'delTask', id: t.id })) + '">&times;</button></div>').join(''));
+    '<div class="row"><div class="grow">' + esc(t.title) + '<div class="dim">' + t.len + ' &middot; ' + t.type + (t.anywhere ? ' &middot; anywhere' : t.spot ? ' &middot; placed' : ' &middot; random spot') + (t.ref ? ' &middot; has reference photo' : '') + '</div></div>' +
+    (t.anywhere ? '' : '<button data-place="' + t.id + '">Place</button>') + '<button data-a="' + esc(JSON.stringify({ type: 'delTask', id: t.id })) + '">&times;</button></div>').join(''));
 }
 
 function renderOverlay() {
@@ -365,7 +366,8 @@ document.addEventListener('change', e => {
   const k = e.target.dataset.s;
   if (k) act({ type: 'settings', settings: { [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value } });
 });
-let stream = null;
+let stream = null, refPhoto = null;
+$('tRef').onclick = () => openCamera('ref');
 function closeCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; $('shot').style.display = 'none'; }
 async function openCamera(taskId) {
   photoTask = taskId;
@@ -379,13 +381,16 @@ $('shotTake').onclick = () => {
   const v = $('video'); if (!v.videoWidth) return;
   const k = Math.min(1, 900 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
   c.width = v.videoWidth * k; c.height = v.videoHeight * k; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-  closeCamera(); toast('Checking your photo...');
+  closeCamera();
+  if (photoTask === 'ref') { refPhoto = c.toDataURL('image/jpeg', 0.7); $('tRefImg').src = refPhoto; $('tRefImg').hidden = false; return; }
+  toast('Checking your photo...');
   act({ type: 'photo', id: photoTask, image: c.toDataURL('image/jpeg', 0.7) });
 };
-$('tType').onchange = () => { $('tCheck').hidden = $('tType').value !== 'photo'; $('tSecs').hidden = $('tType').value !== 'stay'; };
+$('tType').onchange = () => { const photo = ['photo', 'any'].includes($('tType').value); $('tCheck').hidden = $('tRefRow').hidden = !photo; $('tSecs').hidden = $('tType').value !== 'stay'; };
 $('tAdd').onclick = () => {
-  act({ type: 'addTask', task: { title: $('tTitle').value, type: $('tType').value, len: $('tLen').value, check: $('tCheck').value, seconds: $('tSecs').value, visual: $('tVisual').checked } });
-  $('tTitle').value = ''; $('tCheck').value = '';
+  const any = $('tType').value === 'any';
+  act({ type: 'addTask', task: { title: $('tTitle').value, type: any ? 'photo' : $('tType').value, anywhere: any, ref: refPhoto, len: $('tLen').value, check: $('tCheck').value, seconds: $('tSecs').value, visual: $('tVisual').checked } });
+  $('tTitle').value = ''; $('tCheck').value = ''; refPhoto = null; $('tRefImg').hidden = true;
 };
 $('start').onclick = () => act({ type: 'start' });
 $('create').onclick = () => enter('/api/create');
