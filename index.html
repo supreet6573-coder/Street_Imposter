@@ -171,7 +171,7 @@ body:not(.ingame) #room>.row{padding-right:56px}
 
     <div id="lobby" hidden>
       <div class="card code"><span class="dim">ROOM CODE</span><b id="bigCode"></b><button id="copy">Copy code</button></div>
-      <div class="card"><h2>Players</h2><div id="players"></div></div>
+      <div class="card"><h2>Players</h2><div id="players"></div><button class="big" id="addBot" hidden>+ Add practice bot</button></div>
       <div id="hostOnly">
         <details class="card"><summary><b>Game settings</b></summary><div id="settings"></div></details>
         <div class="card"><h2>Tasks in this room</h2>
@@ -567,8 +567,8 @@ function buildSettings() {
 function renderLobby() {
   const v = state;
   paint('players', v.players.map(o => '<div class="row"><span class="dot" style="background:' + o.color + '"></span><span class="grow">' + esc(o.name) + (o.id === v.me.id ? ' (you)' : '') +
-    '</span><span class="dim">' + (!o.online ? 'offline' : o.located ? 'GPS ready' : 'no GPS yet') + '</span>' + (v.me.host && o.id !== v.me.id ? '<button data-a="' + esc(JSON.stringify({ type: 'kick', id: o.id })) + '">Remove</button>' : '') + '</div>').join(''));
-  $('hostOnly').hidden = !v.me.host; $('waiting').hidden = v.me.host;
+    '</span><span class="dim">' + (o.bot ? 'practice bot' : !o.online ? 'offline' : o.located ? 'GPS ready' : 'no GPS yet') + '</span>' + (v.me.host && o.id !== v.me.id ? '<button data-a="' + esc(JSON.stringify({ type: 'kick', id: o.id })) + '">Remove</button>' : '') + '</div>').join(''));
+  $('hostOnly').hidden = !v.me.host; $('addBot').hidden = !v.me.host; $('waiting').hidden = v.me.host;
   if (!v.me.host) return;
   if (!$('settings').children.length) buildSettings();
   document.querySelectorAll('[data-s]').forEach(el => {
@@ -715,6 +715,7 @@ $('gear').onclick = showAudio;
 $('audioClose').onclick = () => $('audio').style.display = 'none';
 ['optMusic', 'optSfx', 'optDebug'].forEach(i => $(i).onchange = savePrefs);
 $('copy').onclick = () => { navigator.clipboard?.writeText(state.code).then(() => toast('Room code copied.'), () => toast('Code: ' + state.code)); };
+$('addBot').onclick = () => act({ type: 'addBot' });
 $('create').onclick = () => enter('/api/create');
 $('join').onclick = () => enter('/api/join');
 $('leave').onclick = () => { if (confirm('Leave this room?')) act({ type: 'leave' }).then(goHome); };

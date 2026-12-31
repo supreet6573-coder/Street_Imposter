@@ -120,6 +120,86 @@ function checkWin(room) {
   else if (t.total && t.done === t.total) end(room, 'crew', 'All tasks are complete.');
 }
 
+function eliminate(room, killer, v) {
+  v.alive = false;
+  v.stay = null;
+  killer.stats.kills++;
+  killer.killAt = now() + room.settings.killCooldown * 1000;
+  room.bodies.push({ id: v.id, name: v.name, color: v.color, lat: v.pos.lat, lng: v.pos.lng });
+  note(v, 'You were eliminated by an Imposter. Stay silent. You can still do tasks as a ghost.');
+  checkWin(room);
+}
+
+// Practice bots: server-side players so one person can try the whole game
+const BOT_NAMES = ['Raju', 'Pinky', 'Golu', 'Simran', 'Bunty', 'Neha'];
+function addBot(room, host) {
+  const name = BOT_NAMES.map(n => 'Bot ' + n).find(n => !room.players.some(q => q.name === n));
+  if (!name || room.players.length >= 15) return 'No more bots can be added.';
+  if (!host.pos) return 'Wait for your GPS location first.';
+  const bot = addPlayer(room, name);
+  bot.bot = true;
+  bot.pos = { ...scatter(host.pos, 8), acc: 0 };
+}
+function walk(bot, to, metresToMove) {
+  const d = metres(bot.pos, to);
+  if (d <= 1.5) return true;
+  const k = Math.min(1, metresToMove / d);
+  bot.pos = { lat: bot.pos.lat + (to.lat - bot.pos.lat) * k, lng: bot.pos.lng + (to.lng - bot.pos.lng) * k, acc: 0 };
+  if (bot.stats) bot.stats.walked += metresToMove * (k < 1 ? 1 : 0);
+  return false;
+}
+function runBots(room) {
+  const t = now(), s = room.settings;
+  const dt = Math.min(2, (t - (room.botsAt || t)) / 1000);
+  room.botsAt = t;
+  const bots = room.players.filter(p => p.bot);
+  bots.forEach((b, i) => {
+    b.last = t;
+    if (room.phase === 'meeting') {
+      const m = room.meeting;
+      b.wait = null;
+      if (b.alive && m.stage === 'vote' && !m.votes[b.id]) {
+        b.voteAt = b.voteAt || t + 2000 + Math.random() * 6000;
+        if (t >= b.voteAt) {
+          const others = alive(room).filter(q => q !== b && !(b.impostor && q.impostor));
+          m.votes[b.id] = Math.random() < 0.35 || !others.length ? 'skip' : rand(others).id;
+          b.voteAt = 0;
+        }
+      }
+      return;
+    }
+    if (room.phase !== 'playing') return;
+    const step = 1.4 * dt, sb = room.sabotage;
+    if (!b.impostor && b.alive) {
+      const body = room.bodies.find(x => metres(b.pos, x) <= s.reportDistance);
+      if (body && Math.random() < dt / 6) return startMeeting(room, b, body);
+      if (sb) {
+        const spot = sb.spots[i % sb.spots.length];
+        if (walk(b, spot, step) && sb.kind === 'lights') { room.sabotage = null; room.sabotageAt = t + s.sabotageCooldown * 1000; }
+        return;
+      }
+    }
+    if (b.impostor && b.alive) {
+      const prey = alive(room).filter(q => !q.impostor && q.pos).sort((x, y) => metres(b.pos, x.pos) - metres(b.pos, y.pos))[0];
+      if (prey && t >= b.killAt + 8000) {
+        walk(b, prey.pos, step);
+        if (metres(b.pos, prey.pos) <= s.killDistance) eliminate(room, b, prey);
+        return;
+      }
+    }
+    const mine = !b.impostor && b.tasks.find(x => !x.done);
+    const task = mine && room.tasks.find(x => x.id === mine.id);
+    const goal = mine && !task.anywhere ? room.spots[mine.id] : (b.goal = b.goal || scatter(room.centre, Math.min(s.playRadius, 30)));
+    if (!walk(b, goal, step)) return;
+    // Arrived: spend a while there, like a real player would
+    b.wait = b.wait || t + 20000 + Math.random() * 25000;
+    if (t < b.wait) return;
+    b.wait = null;
+    b.goal = null;
+    if (mine) finishTask(room, b, mine);
+  });
+}
+
 function startMeeting(room, by, body) {
   const s = room.settings;
   room.phase = 'meeting';
@@ -158,6 +238,7 @@ function tally(room) {
 }
 
 function tick(room) {
+  runBots(room);
   const t = now(), s = room.settings;
   // The match clock only runs outside meetings
   if (room.phase === 'playing' && s.matchTime) {
@@ -266,14 +347,15 @@ async function act(room, p, a) {
       if (host && inLobby && task && !task.anywhere && validPos(a.spot)) task.spot = { lat: a.spot.lat, lng: a.spot.lng };
       return;
     }
+    case 'addBot': return host && inLobby ? addBot(room, p) : 'Only the host can add bots.';
     case 'start': return host && inLobby ? start(room) : 'Only the host can start.';
     case 'again': if (host && room.phase === 'ended') room.phase = 'lobby'; return;
     case 'leave': case 'kick': {
       const target = a.type === 'leave' ? p : host ? room.players.find(q => q.id === a.id) : null;
       if (!target) return;
       room.players = room.players.filter(q => q !== target);
-      if (room.hostId === target.id) room.hostId = room.players[0] && room.players[0].id;
-      if (!room.players.length) rooms.delete(room.code);
+      if (room.hostId === target.id) room.hostId = (room.players.find(q => !q.bot) || {}).id;
+      if (!room.players.some(q => !q.bot)) rooms.delete(room.code);
       else checkWin(room);
       return;
     }
@@ -282,13 +364,7 @@ async function act(room, p, a) {
       if (!playing || !p.impostor || !p.alive || !v || !v.alive || v.impostor) return 'You cannot do that now.';
       if (t < p.killAt) return 'Kill is cooling down.';
       if (!near(p.pos, v.pos, s.killDistance)) return 'Too far away.';
-      v.alive = false;
-      v.stay = null;
-      p.stats.kills++;
-      p.killAt = t + s.killCooldown * 1000;
-      room.bodies.push({ id: v.id, name: v.name, color: v.color, lat: v.pos.lat, lng: v.pos.lng });
-      note(v, 'You were eliminated by an impostor. Stay silent. You can still do tasks as a ghost.');
-      checkWin(room);
+      eliminate(room, p, v);
       return;
     }
     case 'report': {
@@ -385,7 +461,7 @@ function view(room, p) {
     code: room.code, phase: room.phase, settings: s, ai: !!GEMINI_KEY, mapKey: MAP_KEY,
     me: { id: p.id, host: p.id === room.hostId },
     players: room.players.map(o => {
-      const e = { id: o.id, name: o.name, color: o.color, online: t - o.last < 12000, located: !!o.pos };
+      const e = { id: o.id, name: o.name, bot: !!o.bot, color: o.color, online: t - o.last < 12000, located: !!o.pos };
       if (!playing) return e;
       e.alive = o.alive;
       if (ended || (p.impostor && o.impostor)) e.impostor = o.impostor;
