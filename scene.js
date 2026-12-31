@@ -58,15 +58,15 @@
     const wall = mesh(new THREE.CylinderGeometry(radius, radius, 1.2, 96, 1, true), new THREE.MeshBasicMaterial({ color: 0x35c8ff, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }), 0, 0.6, 0, g);
     wall.castShadow = false; return g;
   }
-  function ground(mapKey) {
+  function ground(sat) {
     const base = mesh(new THREE.PlaneGeometry(1600, 1600), mat(0x172033), 0, -0.08, 0, root); base.rotation.x = -Math.PI / 2; base.receiveShadow = true;
     const grid = new THREE.GridHelper(600, 120, 0x2b4a6f, 0x1f3550); grid.position.y = -0.05; root.add(grid);
-    const sat = !!mapKey, z = sat ? 18 : 19, n = 2 ** z, lat = centre.lat * Math.PI / 180;
+    const z = sat ? sat.max : 19, n = 2 ** z, lat = centre.lat * Math.PI / 180;
     const tx = (centre.lng + 180) / 360 * n, ty = (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n;
     const size = 40075016.686 * Math.cos(lat) / n, loader = new THREE.TextureLoader(), span = sat ? 2 : 4;
     for (let dx = -span; dx <= span; dx++) for (let dy = -span; dy <= span; dy++) {
       const x = Math.floor(tx) + dx, y = Math.floor(ty) + dy;
-      const url = sat ? 'https://api.maptiler.com/tiles/satellite-v4/' + z + '/' + x + '/' + y + '?key=' + encodeURIComponent(mapKey)
+      const url = sat ? sat.url.replace('{z}', z).replace('{x}', x).replace('{y}', y)
         : 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png';
       loader.load(url, raw => {
         let tex = raw;
@@ -80,7 +80,7 @@
         tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
         const t = mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshLambertMaterial({ map: tex }), (x + 0.5 - tx) * size, 0, (y + 0.5 - ty) * size, root);
         t.rotation.x = -Math.PI / 2; t.receiveShadow = true; t.castShadow = false;
-      });
+      }, undefined, () => { if (sat && window.onTileError) window.onTileError(); });
     }
   }
   function init(el, tap) {
@@ -143,11 +143,11 @@
       const key = state.gameId;
       if (!root || root.userData.key !== key) {
         if (root) scene.remove(root);
-        root = new THREE.Group(); root.userData.key = key; scene.add(root); things.clear(); centre = state.centre; ground(state.mapKey);
+        root = new THREE.Group(); root.userData.key = key; scene.add(root); things.clear(); centre = state.centre; ground(state.sat);
         const p = plaza(state.settings.playRadius); root.add(p);
         rings = [0, 1, 2].map(() => { const r = mesh(new THREE.RingGeometry(0.93, 1, 64), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, side: THREE.DoubleSide, depthWrite: false }), 0, 0.1, 0, root); r.rotation.x = -Math.PI / 2; r.castShadow = false; return r; });
         halo = mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.14, depthWrite: false }), 0, 0.07, 0, root); halo.rotation.x = -Math.PI / 2; halo.castShadow = false;
-        if (!el.querySelector('.credit')) el.insertAdjacentHTML('beforeend', state.mapKey ? '<span class="credit">&copy; MapTiler &copy; OpenStreetMap contributors</span><a class="maplogo" href="https://www.maptiler.com"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler"></a>' : '<span class="credit">&copy; OpenStreetMap contributors</span>');
+        if (!el.querySelector('.credit')) el.insertAdjacentHTML('beforeend', state.sat ? '<span class="credit">&copy; MapTiler &copy; OpenStreetMap contributors</span><a class="maplogo" href="https://www.maptiler.com"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler"></a>' : '<span class="credit">&copy; OpenStreetMap contributors</span>');
       }
       me = pos;
       const seen = new Set();

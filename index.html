@@ -445,13 +445,35 @@ async function sync() {
 }
 async function loop() { await sync(); setTimeout(loop, 1500); }
 
+// Ask MapTiler how to load satellite tiles. If it refuses, say why and keep the street map.
+let satInfo, satAsked = false, satProblem = '';
+async function loadSatellite(key) {
+  satAsked = true;
+  try {
+    const res = await fetch('https://api.maptiler.com/tiles/satellite-v4/tiles.json?key=' + encodeURIComponent(key), { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'MapTiler rejected the key (' + res.status + '). Check the key and its allowed origins.' : res.status === 429 ? 'MapTiler limit reached (429).' : 'MapTiler error ' + res.status + '.');
+    const info = await res.json();
+    satInfo = { url: info.tiles[0], max: Math.min(18, info.maxzoom || 18) };
+  } catch (e) {
+    satInfo = null;
+    satProblem = 'Satellite unavailable: ' + (e.message.startsWith('MapTiler') ? e.message : 'could not reach MapTiler.');
+    toast(satProblem);
+  }
+  if (state) render();
+}
+function tileFailed() {
+  if (!satProblem) { satProblem = 'Some satellite images could not load here.'; toast(satProblem); }
+}
+window.onTileError = tileFailed;
+
 function makeMap(p) {
-  map = L.map('map').setView([p.lat, p.lng], 19);
-  const key = state.mapKey;
-  if (key) {
-    L.tileLayer('https://api.maptiler.com/tiles/satellite-v4/{z}/{x}/{y}?key=' + encodeURIComponent(key), { maxZoom: 20, maxNativeZoom: 18, attribution: '&copy; MapTiler &copy; OpenStreetMap contributors' }).addTo(map);
+  map = L.map('map').setView([p.lat, p.lng], 18);
+  // The street map stays underneath, so the screen is never blank
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  if (satInfo) {
+    L.tileLayer(satInfo.url, { maxZoom: 20, maxNativeZoom: satInfo.max, attribution: '&copy; MapTiler' }).on('tileerror', tileFailed).addTo(map);
     $('map').insertAdjacentHTML('beforeend', '<a class="maplogo" href="https://www.maptiler.com"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler"></a>');
-  } else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  }
   layer = L.layerGroup().addTo(map);
   map.on('click', e => {
     const spot = { lat: e.latlng.lat, lng: e.latlng.lng };
@@ -468,6 +490,8 @@ function drawMap() {
   const p = myPos(), v = state;
   $('map').hidden = v.phase !== 'lobby'; $('world').hidden = v.phase === 'lobby';
   if (!p) return;
+  if (v.mapKey && satInfo === undefined) { if (!satAsked) loadSatellite(v.mapKey); return; }
+  v.sat = satInfo || null;
   const me = v.players.find(x => x.id === v.me.id);
   if (v.phase !== 'lobby') {
     const r = v.settings.taskDistance;
@@ -617,7 +641,7 @@ function render() {
   document.body.classList.toggle('ingame', v.phase !== 'lobby');
   if (v.phase !== 'playing') { sheet = false; sabMenu = false; document.body.classList.remove('sheet'); }
   const p = myPos();
-  $('gps').innerHTML = badge() + '<br><span class="dbg"' + (prefs.debug ? '' : ' hidden') + '>' + debugText() + '</span><br>' + (p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'Keep this screen open.' : 'Waiting for a location within 20 m accuracy. Go outside and allow location.');
+  $('gps').innerHTML = badge() + '<br><span class="dbg"' + (prefs.debug ? '' : ' hidden') + '>' + debugText() + '</span><br>' + (p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'Keep this screen open.' : 'Waiting for a location within 20 m accuracy. Go outside and allow location.') + (satProblem ? '<br>' + esc(satProblem) : '');
   if (v.phase !== lastPhase) { if (v.phase === 'meeting') { buzz(); sound([660, 660, 880], 'square'); }
     if (v.phase === 'ended') { sound([523, 659, 784, 1047]); confetti(); } if (v.phase === 'playing') centred = false; lastPhase = v.phase; }
   let status = '';
