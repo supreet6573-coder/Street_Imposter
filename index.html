@@ -78,6 +78,7 @@ body.ingame #status{position:fixed;z-index:10;left:10px;right:10px;top:max(10px,
 .pill .top{display:flex;align-items:center;gap:10px}.pill .top b{font-size:18px;letter-spacing:1px;flex:1}
 .pill .clock{font:800 20px ui-monospace,monospace}
 .pill button{min-height:36px;width:36px;padding:0;border-radius:50%}
+.sig{font-size:12px;font-weight:800}
 .alert{display:flex;gap:8px;align-items:center;color:#fecaca;font-weight:800;margin-top:6px}
 .alert i{width:14px;height:14px;border-radius:50%;background:#EF4444;box-shadow:0 0 12px 4px #EF4444;animation:blink .7s infinite alternate;flex:none}
 body.ingame #actions{position:fixed;z-index:10;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));max-width:520px;margin:auto}
@@ -228,18 +229,67 @@ async function post(path, body) {
 }
 async function act(action) {
   try {
-    const r = await post('/api/act', { ...session, pos: myPos(), action });
+    const r = await post('/api/act', { ...session, action });
     if (r.error) toast(r.error);
     await sync();
   } catch (e) { toast(e.message); }
 }
 
+// GPS pipeline: drop weak fixes, Kalman-smooth, then move only after 3 m of real change
+const MAX_ACC = 20, MIN_MOVE = 3;
+let filt = null, raw = null, redSince = null, warned = false;
+function onFix(p) {
+  const z = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }, t = Date.now();
+  raw = { acc: z.acc, at: t };
+  if (!(z.acc <= MAX_ACC)) return;
+  if (!filt || t - filt.t > 15000) filt = { lat: z.lat, lng: z.lng, v: z.acc * z.acc, t };
+  else {
+    filt.v += Math.min(5, (t - filt.t) / 1000) * 16; // allow for walking or running
+    const k = filt.v / (filt.v + Math.max(9, z.acc * z.acc));
+    filt.lat += k * (z.lat - filt.lat); filt.lng += k * (z.lng - filt.lng); filt.v *= 1 - k; filt.t = t;
+  }
+  if (!gps || metres(gps, filt) >= MIN_MOVE) gps = { lat: filt.lat, lng: filt.lng, acc: z.acc };
+  else gps.acc = z.acc;
+}
 function watchLocation() {
   if (!navigator.geolocation) { $('gps').textContent = 'This browser has no GPS.'; return; }
-  navigator.geolocation.watchPosition(
-    p => { gps = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; },
-    e => { $('gps').textContent = 'Location blocked or unavailable: ' + e.message + '. Allow location for this site.'; },
-    { enableHighAccuracy: true, maximumAge: 1000 });
+  navigator.geolocation.watchPosition(onFix,
+    e => { if (e.code !== 3) $('gps').textContent = 'Location blocked or unavailable: ' + e.message + '. Allow location for this site.'; },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 });
+}
+function signal() {
+  const fresh = raw && Date.now() - raw.at < 30000, acc = fresh ? raw.acc : null;
+  if (acc == null || acc > 25) return { color: '#EF4444', text: acc == null ? 'Searching' : 'Weak \u00b1' + Math.round(acc) + ' m', red: true };
+  return { color: acc < 10 ? '#22c55e' : '#FBBF24', text: (acc < 10 ? 'Strong' : 'Fair') + ' \u00b1' + Math.round(acc) + ' m', red: false };
+}
+const badge = () => { const g = signal(); return '<span class="sig" style="color:' + g.color + '">&#9679; GPS ' + g.text + '</span>'; };
+let asked = 0;
+setInterval(() => {
+  // Some phones stop reporting while standing still, so ask again before calling the signal lost
+  if (navigator.geolocation && (!raw || Date.now() - raw.at > 5000) && Date.now() - asked > 5000) {
+    asked = Date.now();
+    navigator.geolocation.getCurrentPosition(onFix, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 });
+  }
+  if (!session) { redSince = null; return; }
+  if (!signal().red) { redSince = null; warned = false; return; }
+  redSince = redSince || Date.now();
+  if (!warned && Date.now() - redSince > 10000) { warned = true; toast('Move away from buildings for better GPS.'); }
+}, 1000);
+
+// A zone counts only after you stay inside it for 1.5 s, so one GPS jump cannot trigger it
+const inside = new Map();
+function stable(key, isInside) {
+  if (!isInside) { inside.delete(key); return false; }
+  if (!inside.has(key)) inside.set(key, Date.now());
+  return Date.now() - inside.get(key) >= 1500;
+}
+// Send the position only when it has really changed
+let lastSent = null;
+function outgoing() {
+  const p = myPos();
+  if (!p) return null;
+  const id = session.token + p.lat + ',' + p.lng;
+  return id === lastSent ? null : { pos: p, id };
 }
 let wake = null;
 async function keepAwake() { try { if (navigator.wakeLock && (!wake || wake.released)) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
@@ -285,7 +335,9 @@ async function sync() {
   syncing = true;
   const mine = session;
   try {
-    const v = await post('/api/sync', { ...mine, pos: myPos() });
+    const out = outgoing();
+    const v = await post('/api/sync', { ...mine, pos: out && out.pos });
+    if (out) lastSent = out.id;
     if (session === mine) { state = v; render(); }
   } catch (e) {
     if (e.status === 410) { goHome(); toast(e.message); }
@@ -330,6 +382,7 @@ function drawMap() {
   if (!centred) { map.setView([p.lat, p.lng], 19); centred = true; }
   layer.clearLayers();
   mark(p, me.color, 20, 'You');
+  if (p.acc) L.circle([p.lat, p.lng], { radius: p.acc, stroke: false, fillColor: '#06B6D4', fillOpacity: 0.18 }).addTo(layer);
   v.tasks.forEach(t => t.spot && mark(t.spot, '#f2c14e', 12, esc(t.title)));
 }
 
@@ -350,10 +403,11 @@ function renderActions() {
   const v = state, m = v.me, s = v.settings, p = myPos();
   if (v.phase !== 'playing' || !p) { paint('actions', ''); paint('tasks', ''); return; }
   const open = m.tasks.filter(t => !t.done);
-  const usable = !m.impostor && open.find(t => t.anywhere === true ? false : closeTo(t.spot, s.taskDistance)) || (!m.impostor && open.find(t => t.anywhere));
-  const body = m.alive && v.bodies.find(b => closeTo(b, s.reportDistance));
-  const target = m.impostor && m.alive && v.players.find(o => o.alive && !o.impostor && closeTo(o.pos, s.killDistance));
-  const lights = v.sabotage && v.sabotage.kind === 'lights' && m.alive && closeTo(v.sabotage.spots[0], s.taskDistance);
+  const ready = new Set(open.filter(t => t.anywhere || stable('task' + t.id, closeTo(t.spot, s.taskDistance))).map(t => t.id));
+  const usable = !m.impostor && (open.find(t => !t.anywhere && ready.has(t.id)) || open.find(t => t.anywhere));
+  const body = m.alive && v.bodies.filter(b => stable('body' + b.id, closeTo(b, s.reportDistance)))[0];
+  const target = m.impostor && m.alive && v.players.filter(o => o.alive && !o.impostor && stable('kill' + o.id, closeTo(o.pos, s.killDistance)))[0];
+  const lights = stable('lights', !!(v.sabotage && v.sabotage.kind === 'lights' && m.alive && closeTo(v.sabotage.spots[0], s.taskDistance)));
 
   let prime = '';
   const report = body ? dockButton('REPORT', 'horn', actionAttr({ type: 'report', id: body.id }), 'circle red' + (m.impostor ? ' small' : ''), false) : '';
@@ -385,7 +439,7 @@ function renderActions() {
   }
   let h = '<div class="card"><h2>' + (m.impostor ? 'Fake tasks (pretend)' : 'Your tasks') + '</h2>';
   m.tasks.forEach(t => {
-    const d = t.anywhere ? 0 : Math.round(metres(p, t.spot)), here = t.anywhere || closeTo(t.spot, s.taskDistance);
+    const d = t.anywhere ? 0 : Math.round(metres(p, t.spot)), here = t.done || ready.has(t.id);
     h += '<div class="row"><div class="grow"><b>' + (t.done ? '&#10003; ' : '') + esc(t.title) + '</b><div class="dim">' + (t.done ? 'Done' : t.anywhere ? 'Anywhere' : d + ' m away') +
       (t.type === 'photo' && !t.done ? ' &middot; show: ' + esc(t.check) : '') + (t.type === 'code' && !t.done && here ? ' &middot; code: <b>' + t.code + '</b>' : '') + '</div>' + (t.ref && !t.done ? '<img alt="Find this" src="ref/' + v.code + '/' + t.ref + '" style="width:120px;border-radius:8px;margin-top:4px">' : '') + '</div>';
     if (!t.done && !m.impostor) {
@@ -459,7 +513,7 @@ function render() {
   document.body.classList.toggle('ingame', v.phase !== 'lobby');
   if (v.phase !== 'playing') { sheet = false; sabMenu = false; document.body.classList.remove('sheet'); }
   const p = myPos();
-  $('gps').textContent = p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'GPS accuracy about ' + Math.round(p.acc || 0) + ' m. Keep this screen open.' : 'Waiting for location. Allow location access.';
+  $('gps').innerHTML = badge() + '<br>' + (p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'Keep this screen open.' : 'Waiting for a location within 20 m accuracy. Go outside and allow location.');
   if (v.phase !== lastPhase) { if (v.phase === 'meeting') { buzz(); sound([660, 660, 880], 'square'); }
     if (v.phase === 'ended') { sound([523, 659, 784, 1047]); confetti(); } if (v.phase === 'playing') centred = false; lastPhase = v.phase; }
   let status = '';
@@ -474,8 +528,8 @@ function render() {
     const danger = v.sabotage ? (v.sabotage.kind === 'lights' ? (v.dark ? 'LIGHTS OUT. Go to the switch.' : 'Lights are sabotaged.') : 'REACTOR: two players, one at each point.') : v.bodies.length ? 'Body nearby!' : '';
     status = '<div class="pill"><div class="top"><b style="color:' + (v.me.impostor ? '#f87171' : '#22d3ee') + '">' + (v.me.impostor ? 'IMPOSTER' : 'CREWMATE') + (v.me.alive ? '' : ' (ghost)') + '</b>' +
       (clock == null ? '' : '<span class="clock">' + Math.floor(clock / 60) + ':' + String(clock % 60).padStart(2, '0') + '</span>') + '<button data-ui="leave" aria-label="Leave">&times;</button></div>' +
-      (v.progress ? '<div class="dim">Tasks ' + v.progress.done + ' / ' + v.progress.total + ' &middot; GPS &plusmn;' + Math.round((myPos() || {}).acc || 0) + ' m' + (v.settings.testMode ? ' &middot; TEST MODE' : '') + '</div><div class="bar"><i style="width:' + (v.progress.total ? 100 * v.progress.done / v.progress.total : 0) + '%"></i></div>' : '') +
-      (danger ? '<div class="alert"><i></i>' + danger + '</div>' : '') + '</div>';
+      (v.progress ? '<div class="dim">Tasks ' + v.progress.done + ' / ' + v.progress.total + (v.settings.testMode ? ' &middot; TEST MODE' : '') + '</div><div class="bar"><i style="width:' + (v.progress.total ? 100 * v.progress.done / v.progress.total : 0) + '%"></i></div>' : '') +
+      badge() + (danger ? '<div class="alert"><i></i>' + danger + '</div>' : '') + '</div>';
   }
   paint('status', status);
   drawMap(); renderActions();
@@ -551,6 +605,8 @@ $('name').value = localStorage.getItem('siName') || '';
 watchLocation();
 if (session) keepAwake();
 loop();
+// Re-check zones between server updates so buttons unlock on time
+setInterval(() => { if (state && state.phase === 'playing') renderActions(); }, 500);
 </script>
 </body>
 </html>

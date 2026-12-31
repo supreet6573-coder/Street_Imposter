@@ -113,12 +113,15 @@
     const w = box.clientWidth, h = box.clientHeight;
     if (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.floor(h * renderer.getPixelRatio())) { renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     for (const o of things.values()) {
-      const dx = o.to.x - o.obj.position.x, dz = o.to.z - o.obj.position.z, d = Math.hypot(dx, dz), k = Math.min(1, dt * 3);
-      o.obj.position.x += dx * k; o.obj.position.z += dz * k;
-      if (o.walks && d > 0.25) o.obj.rotation.y = Math.atan2(dx, dz);
-      if (o.obj.userData.anim) o.obj.userData.anim(t, o.walks && d > 0.25);
+      // Linear glide from the old position to the new one over 800 ms
+      const k = Math.min(1, (ms - o.since) / 800), dx = o.to.x - o.from.x, dz = o.to.z - o.from.z;
+      o.obj.position.x = o.from.x + dx * k; o.obj.position.z = o.from.z + dz * k;
+      const moving = o.walks && k < 1 && Math.hypot(dx, dz) > 0.25;
+      if (moving) o.obj.rotation.y = Math.atan2(dx, dz);
+      if (o.obj.userData.anim) o.obj.userData.anim(t, moving);
     }
     const mine = things.get('me').obj.position;
+    if (halo) { halo.position.set(mine.x, 0.07, mine.z); halo.scale.setScalar(Math.max(1, me.acc || 1)); halo.visible = !!me.acc; }
     rings.forEach((r, i) => { const k = (t / 2.4 + i / 3) % 1; r.position.set(mine.x, 0.1, mine.z); r.scale.setScalar(1 + k * 16); r.material.opacity = 0.7 * (1 - k); });
     const flat = window.World.flat;
     cam.position.set(mine.x + Math.sin(yaw) * dist * (flat ? 0.02 : 0.75), dist * (flat ? 1.8 : 0.7), mine.z + Math.cos(yaw) * dist * (flat ? 0.02 : 0.75));
@@ -127,7 +130,7 @@
     renderer.render(scene, cam);
   }
   // items: [{key, kind, pos, color, name}]
-  let rings = [];
+  let rings = [], halo = null;
   window.World = {
     flat: false,
     update(el, state, pos, items, tap) {
@@ -138,6 +141,7 @@
         root = new THREE.Group(); root.userData.key = key; scene.add(root); things.clear(); centre = state.centre; ground();
         const p = plaza(state.settings.playRadius); root.add(p);
         rings = [0, 1, 2].map(() => { const r = mesh(new THREE.RingGeometry(0.93, 1, 64), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, side: THREE.DoubleSide, depthWrite: false }), 0, 0.1, 0, root); r.rotation.x = -Math.PI / 2; r.castShadow = false; return r; });
+        halo = mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.14, depthWrite: false }), 0, 0.07, 0, root); halo.rotation.x = -Math.PI / 2; halo.castShadow = false;
         if (!el.querySelector('.credit')) el.insertAdjacentHTML('beforeend', '<span class="credit">&copy; OpenStreetMap contributors</span>');
       }
       me = pos;
@@ -151,9 +155,9 @@
           const obj = it.kind === 'player' ? explorer(it.color) : it.kind === 'body' ? body(it.color) : beacon(it.color, it.radius);
           if (it.name) { const s = label(it.name, it.text); s.position.y = it.kind === 'player' ? 3.2 : 4.4; obj.add(s); }
           obj.position.set(to.x, 0, to.z); root.add(obj);
-          o = { obj, sig, walks: it.kind === 'player' }; things.set(k, o);
+          o = { obj, sig, walks: it.kind === 'player', from: to, to, since: 0 }; things.set(k, o);
         }
-        o.to = to;
+        if (to.x !== o.to.x || to.z !== o.to.z) { o.from = { x: o.obj.position.x, z: o.obj.position.z }; o.to = to; o.since = performance.now(); }
       }
       for (const [k, o] of things) if (!seen.has(k)) { root.remove(o.obj); things.delete(k); }
       const sky = state.dark ? 0x02030a : state.sabotage ? 0x3b0d14 : 0x0f172a;
