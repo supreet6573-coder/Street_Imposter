@@ -7,6 +7,8 @@ const crypto = require('crypto');
 const PORT = process.env.PORT || 3000;
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+// Satellite imagery. This key reaches players' browsers, so restrict it to your site in MapTiler.
+const MAP_KEY = (process.env.MAPTILER_KEY || '').trim();
 const rooms = new Map();
 
 // [min, max, default] for numbers, plain default for switches
@@ -380,7 +382,7 @@ function view(room, p) {
   const canSee = o => ghost || (validPos(p.pos) && validPos(o) && metres(p.pos, o) <= vision);
   const left = x => Math.max(0, Math.ceil((x - t) / 1000));
   const v = {
-    code: room.code, phase: room.phase, settings: s, ai: !!GEMINI_KEY,
+    code: room.code, phase: room.phase, settings: s, ai: !!GEMINI_KEY, mapKey: MAP_KEY,
     me: { id: p.id, host: p.id === room.hostId },
     players: room.players.map(o => {
       const e = { id: o.id, name: o.name, color: o.color, online: t - o.last < 12000, located: !!o.pos };
@@ -510,4 +512,4 @@ setInterval(() => {
     else tick(room);
   }
 }, 500).unref();
-server.listen(PORT, () => console.log('Street Imposter on http://localhost:' + PORT + (GEMINI_KEY ? ' (AI on)' : ' (AI off: no GEMINI_API_KEY)')));
+server.listen(PORT, () => console.log('Street Imposter on http://localhost:' + PORT + (GEMINI_KEY ? ' (AI on)' : ' (AI off: no GEMINI_API_KEY)') + (MAP_KEY ? ' (Satellite on)' : ' (Satellite off: no MAPTILER_KEY)')));

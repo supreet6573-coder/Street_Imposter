@@ -78,6 +78,8 @@ body.ingame #status{position:fixed;z-index:10;left:10px;right:10px;top:max(10px,
 .pill .top{display:flex;align-items:center;gap:10px}.pill .top b{font-size:18px;letter-spacing:1px;flex:1}
 .pill .clock{font:800 20px ui-monospace,monospace}
 .pill button{min-height:36px;width:36px;padding:0;border-radius:50%}
+.maplogo{position:absolute;left:8px;bottom:6px;z-index:500}.maplogo img{height:20px}
+#world .maplogo{bottom:186px}
 .sig{font-size:12px;font-weight:800}
 .alert{display:flex;gap:8px;align-items:center;color:#fecaca;font-weight:800;margin-top:6px}
 .alert i{width:14px;height:14px;border-radius:50%;background:#EF4444;box-shadow:0 0 12px 4px #EF4444;animation:blink .7s infinite alternate;flex:none}
@@ -97,7 +99,7 @@ body.ingame #tasks{display:none;position:fixed;z-index:11;left:10px;right:10px;b
 body.ingame.sheet #tasks{display:block}
 body.ingame #tasks .card{background:#0F172Af2;margin:0}
 body.ingame #toast{bottom:auto;top:150px}
-.credit{position:absolute;right:6px;top:104px;font-size:10px;color:#94a3b8}
+.credit{position:absolute;right:6px;bottom:188px;color:#fff!important;text-shadow:0 0 3px #000;font-size:10px;color:#94a3b8}
 .ring{width:84px;height:84px;border-radius:50%;margin:10px auto;display:grid;place-items:center;background:conic-gradient(#EF4444 calc(var(--p)*1%),#334155 0)}
 .ring b{width:68px;height:68px;border-radius:50%;background:#0F172A;display:grid;place-items:center;font-size:24px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -358,7 +360,11 @@ async function loop() { await sync(); setTimeout(loop, 1500); }
 
 function makeMap(p) {
   map = L.map('map').setView([p.lat, p.lng], 19);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  const key = state.mapKey;
+  if (key) {
+    L.tileLayer('https://api.maptiler.com/tiles/satellite-v4/{z}/{x}/{y}?key=' + encodeURIComponent(key), { maxZoom: 20, maxNativeZoom: 18, attribution: '&copy; MapTiler &copy; OpenStreetMap contributors' }).addTo(map);
+    $('map').insertAdjacentHTML('beforeend', '<a class="maplogo" href="https://www.maptiler.com"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler"></a>');
+  } else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on('click', e => {
     const spot = { lat: e.latlng.lat, lng: e.latlng.lng };
