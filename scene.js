@@ -12,7 +12,7 @@
     const w = Math.min(500, g.measureText(text).width + 36);
     g.fillStyle = 'rgba(8,12,24,.82)'; g.fillRect(256 - w / 2, 14, w, 68); g.fillStyle = color || '#fff'; g.fillText(text, 256, 64, 480);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false, fog: false }));
-    s.scale.set(0.22, 0.0413, 1); s.center.set(0.5, -0.5); // sits just above its owner on screen s.renderOrder = 10; return s;
+    s.scale.set(0.22, 0.0413, 1); s.center.set(0.5, -0.5); s.renderOrder = 10; return s;
   }
   // Original "explorer" character: coat, round head, peaked cap, legs that walk
   function explorer(color) {
