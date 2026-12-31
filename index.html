@@ -200,6 +200,7 @@ body:not(.ingame) #room>.row{padding-right:56px}
 <div id="audio"><div class="card"><h2>Sound and display</h2>
 <label class="row"><span class="grow">Background music</span><input type="checkbox" id="optMusic"></label>
 <label class="row"><span class="grow">Button and game sounds</span><input type="checkbox" id="optSfx"></label>
+<label class="row"><span class="grow">Satellite photo map (off = clear street map)</span><input type="checkbox" id="optSat"></label>
 <label class="row"><span class="grow">GPS debug text</span><input type="checkbox" id="optDebug"></label>
 <button class="go big" id="audioClose">Done</button></div></div>
 <div id="loading"><div class="spin"></div><h3 id="loadTitle"></h3><div class="dim" id="loadText"></div><div class="load"><i id="loadBar"></i></div></div>
@@ -227,7 +228,7 @@ const cache = {};
 function paint(id, html) { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } }
 function toast(text) { const t = $('toast'); t.textContent = text; t.style.display = 'block'; clearTimeout(t.timer); t.timer = setTimeout(() => t.style.display = 'none', 4500); }
 // Audio: every sound is generated on the phone, so there are no files to license or download
-const prefs = Object.assign({ music: true, sfx: true, debug: false }, JSON.parse(localStorage.getItem('siPrefs') || '{}'));
+const prefs = Object.assign({ music: true, sfx: true, debug: false, satellite: true }, JSON.parse(localStorage.getItem('siPrefs') || '{}'));
 let audio = null, musicBus = null, beat = 0, nextBeat = 0;
 function unlockAudio() {
   try {
@@ -272,13 +273,19 @@ document.addEventListener('visibilitychange', () => { if (audio) document.hidden
 
 function showAudio() {
   $('audio').style.display = 'grid';
-  $('optMusic').checked = prefs.music; $('optSfx').checked = prefs.sfx; $('optDebug').checked = prefs.debug;
+  $('optMusic').checked = prefs.music; $('optSfx').checked = prefs.sfx; $('optDebug').checked = prefs.debug; $('optSat').checked = prefs.satellite;
 }
 function savePrefs() {
-  Object.assign(prefs, { music: $('optMusic').checked, sfx: $('optSfx').checked, debug: $('optDebug').checked });
+  const wasSat = prefs.satellite;
+  Object.assign(prefs, { satellite: $('optSat').checked, music: $('optMusic').checked, sfx: $('optSfx').checked, debug: $('optDebug').checked });
   localStorage.setItem('siPrefs', JSON.stringify(prefs));
   if (musicBus) musicBus.gain.value = prefs.music ? 1 : 0;
   showDebug();
+  if (wasSat !== prefs.satellite) {
+    // Rebuild the maps in the chosen style
+    if (map) { map.remove(); map = null; centred = false; $('map').querySelector('.maplogo')?.remove(); }
+    if (state) render();
+  }
 }
 
 let loadingSince = 0;
@@ -450,7 +457,7 @@ let satInfo, satAsked = false, satProblem = '';
 async function loadSatellite(key) {
   satAsked = true;
   // MapTiler has renamed its satellite set over time, so try each known address in turn
-  const paths = ['tiles/satellite-v2', 'maps/satellite', 'tiles/satellite-v4', 'maps/hybrid'];
+  const paths = ['maps/hybrid', 'maps/satellite', 'tiles/satellite-v2', 'tiles/satellite-v4']; // hybrid = photo plus sharp roads and names
   satInfo = null;
   let why = '';
   for (const path of paths) {
@@ -476,7 +483,7 @@ function makeMap(p) {
   map = L.map('map').setView([p.lat, p.lng], 18);
   // The street map stays underneath, so the screen is never blank
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
-  if (satInfo) {
+  if (satInfo && prefs.satellite) {
     L.tileLayer(satInfo.url, { maxZoom: 20, maxNativeZoom: satInfo.max, attribution: '&copy; MapTiler' }).on('tileerror', tileFailed).addTo(map);
     $('map').insertAdjacentHTML('beforeend', '<a class="maplogo" href="https://www.maptiler.com"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler"></a>');
   }
@@ -497,7 +504,7 @@ function drawMap() {
   $('map').hidden = v.phase !== 'lobby'; $('world').hidden = v.phase === 'lobby';
   if (!p) return;
   if (v.mapKey && satInfo === undefined) { if (!satAsked) loadSatellite(v.mapKey); return; }
-  v.sat = satInfo || null;
+  v.sat = prefs.satellite ? satInfo || null : null;
   const me = v.players.find(x => x.id === v.me.id);
   if (v.phase !== 'lobby') {
     const r = v.settings.taskDistance;
@@ -743,7 +750,7 @@ $('start').onclick = async () => {
 };
 $('gear').onclick = showAudio;
 $('audioClose').onclick = () => $('audio').style.display = 'none';
-['optMusic', 'optSfx', 'optDebug'].forEach(i => $(i).onchange = savePrefs);
+['optMusic', 'optSfx', 'optDebug', 'optSat'].forEach(i => $(i).onchange = savePrefs);
 $('copy').onclick = () => { navigator.clipboard?.writeText(state.code).then(() => toast('Room code copied.'), () => toast('Code: ' + state.code)); };
 $('addBot').onclick = () => act({ type: 'addBot' });
 $('create').onclick = () => enter('/api/create');

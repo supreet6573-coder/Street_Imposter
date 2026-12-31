@@ -140,14 +140,15 @@
     flat: false,
     update(el, state, pos, items, tap) {
       if (!renderer) init(el, tap);
-      const key = state.gameId;
+      const key = state.gameId + (state.sat ? ':sat' : ':street');
       if (!root || root.userData.key !== key) {
         if (root) scene.remove(root);
         root = new THREE.Group(); root.userData.key = key; scene.add(root); things.clear(); centre = state.centre; ground(state.sat);
         const p = plaza(state.settings.playRadius); root.add(p);
         rings = [0, 1, 2].map(() => { const r = mesh(new THREE.RingGeometry(0.93, 1, 64), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, side: THREE.DoubleSide, depthWrite: false }), 0, 0.1, 0, root); r.rotation.x = -Math.PI / 2; r.castShadow = false; return r; });
         halo = mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.14, depthWrite: false }), 0, 0.07, 0, root); halo.rotation.x = -Math.PI / 2; halo.castShadow = false;
-        if (!el.querySelector('.credit')) el.insertAdjacentHTML('beforeend', state.sat ? '<span class="credit">&copy; MapTiler &copy; OpenStreetMap contributors</span><a class="maplogo" href="https://www.maptiler.com"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler"></a>' : '<span class="credit">&copy; OpenStreetMap contributors</span>');
+        el.querySelectorAll('.credit,.maplogo').forEach(x => x.remove());
+        el.insertAdjacentHTML('beforeend', state.sat ? '<span class="credit">&copy; MapTiler &copy; OpenStreetMap contributors</span><a class="maplogo" href="https://www.maptiler.com"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler"></a>' : '<span class="credit">&copy; OpenStreetMap contributors</span>');
       }
       me = pos;
       const seen = new Set();
