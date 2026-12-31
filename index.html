@@ -449,16 +449,22 @@ async function loop() { await sync(); setTimeout(loop, 1500); }
 let satInfo, satAsked = false, satProblem = '';
 async function loadSatellite(key) {
   satAsked = true;
-  try {
-    const res = await fetch('https://api.maptiler.com/tiles/satellite-v4/tiles.json?key=' + encodeURIComponent(key), { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'MapTiler rejected the key (' + res.status + '). Check the key and its allowed origins.' : res.status === 429 ? 'MapTiler limit reached (429).' : 'MapTiler error ' + res.status + '.');
-    const info = await res.json();
-    satInfo = { url: info.tiles[0], max: Math.min(18, info.maxzoom || 18) };
-  } catch (e) {
-    satInfo = null;
-    satProblem = 'Satellite unavailable: ' + (e.message.startsWith('MapTiler') ? e.message : 'could not reach MapTiler.');
-    toast(satProblem);
+  // MapTiler has renamed its satellite set over time, so try each known address in turn
+  const paths = ['tiles/satellite-v2', 'maps/satellite', 'tiles/satellite-v4', 'maps/hybrid'];
+  satInfo = null;
+  let why = '';
+  for (const path of paths) {
+    try {
+      const res = await fetch('https://api.maptiler.com/' + path + '/tiles.json?key=' + encodeURIComponent(key), { signal: AbortSignal.timeout(8000) });
+      if (res.ok) {
+        const info = await res.json();
+        if (info.tiles && info.tiles[0]) { satInfo = { url: info.tiles[0], max: Math.min(18, info.maxzoom || 18) }; break; }
+      }
+      why = res.status === 401 || res.status === 403 ? 'MapTiler rejected the key (' + res.status + '). Check the key and its allowed origins.' : res.status === 429 ? 'MapTiler limit reached (429).' : 'MapTiler error ' + res.status + '.';
+      if (res.status !== 404) break;
+    } catch (e) { why = 'could not reach MapTiler.'; break; }
   }
+  if (!satInfo) { satProblem = 'Satellite unavailable: ' + why; toast(satProblem); }
   if (state) render();
 }
 function tileFailed() {
