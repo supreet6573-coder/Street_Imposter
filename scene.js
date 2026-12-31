@@ -59,14 +59,19 @@
     wall.castShadow = false; return g;
   }
   function ground() {
-    const base = mesh(new THREE.PlaneGeometry(1600, 1600), mat(0x2c4a3a), 0, -0.08, 0, root); base.rotation.x = -Math.PI / 2; base.receiveShadow = true;
-    const grid = new THREE.GridHelper(600, 120, 0x4f7a63, 0x3b604d); grid.position.y = -0.05; root.add(grid);
+    const base = mesh(new THREE.PlaneGeometry(1600, 1600), mat(0x172033), 0, -0.08, 0, root); base.rotation.x = -Math.PI / 2; base.receiveShadow = true;
+    const grid = new THREE.GridHelper(600, 120, 0x2b4a6f, 0x1f3550); grid.position.y = -0.05; root.add(grid);
     const z = 19, n = 2 ** z, lat = centre.lat * Math.PI / 180;
     const tx = (centre.lng + 180) / 360 * n, ty = (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n;
     const size = 40075016.686 * Math.cos(lat) / n, loader = new THREE.TextureLoader(), span = 4;
     for (let dx = -span; dx <= span; dx++) for (let dy = -span; dy <= span; dy++) {
       const x = Math.floor(tx) + dx, y = Math.floor(ty) + dy;
-      loader.load('https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png', tex => {
+      loader.load('https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png', raw => {
+        // Recolour the street map to slate blue and charcoal
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        const g = c.getContext('2d'); g.filter = 'grayscale(1) invert(1) contrast(1.25)'; g.drawImage(raw.image, 0, 0);
+        g.filter = 'none'; g.globalCompositeOperation = 'screen'; g.fillStyle = '#172554'; g.fillRect(0, 0, 256, 256);
+        const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
         const t = mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshLambertMaterial({ map: tex }), (x + 0.5 - tx) * size, 0, (y + 0.5 - ty) * size, root);
         t.rotation.x = -Math.PI / 2; t.receiveShadow = true; t.castShadow = false;
@@ -103,7 +108,7 @@
   }
   function frame(ms) {
     requestAnimationFrame(frame);
-    if (!me || !box.offsetParent) return;
+    if (!me || !box.clientWidth) return; // offsetParent is null for fixed elements
     const t = ms / 1000, dt = Math.min(0.1, t - last || 0.016); last = t;
     const w = box.clientWidth, h = box.clientHeight;
     if (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.floor(h * renderer.getPixelRatio())) { renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
@@ -114,13 +119,17 @@
       if (o.obj.userData.anim) o.obj.userData.anim(t, o.walks && d > 0.25);
     }
     const mine = things.get('me').obj.position;
-    cam.position.set(mine.x + Math.sin(yaw) * dist * 0.75, dist * 0.7, mine.z + Math.cos(yaw) * dist * 0.75);
+    rings.forEach((r, i) => { const k = (t / 2.4 + i / 3) % 1; r.position.set(mine.x, 0.1, mine.z); r.scale.setScalar(1 + k * 16); r.material.opacity = 0.7 * (1 - k); });
+    const flat = window.World.flat;
+    cam.position.set(mine.x + Math.sin(yaw) * dist * (flat ? 0.02 : 0.75), dist * (flat ? 1.8 : 0.7), mine.z + Math.cos(yaw) * dist * (flat ? 0.02 : 0.75));
     cam.lookAt(mine.x, 1.5, mine.z);
     sun.position.set(mine.x + 30, 55, mine.z + 20); sun.target.position.copy(mine);
     renderer.render(scene, cam);
   }
   // items: [{key, kind, pos, color, name}]
+  let rings = [];
   window.World = {
+    flat: false,
     update(el, state, pos, items, tap) {
       if (!renderer) init(el, tap);
       const key = state.gameId;
@@ -128,6 +137,8 @@
         if (root) scene.remove(root);
         root = new THREE.Group(); root.userData.key = key; scene.add(root); things.clear(); centre = state.centre; ground();
         const p = plaza(state.settings.playRadius); root.add(p);
+        rings = [0, 1, 2].map(() => { const r = mesh(new THREE.RingGeometry(0.93, 1, 64), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, side: THREE.DoubleSide, depthWrite: false }), 0, 0.1, 0, root); r.rotation.x = -Math.PI / 2; r.castShadow = false; return r; });
+        if (!el.querySelector('.credit')) el.insertAdjacentHTML('beforeend', '<span class="credit">&copy; OpenStreetMap contributors</span>');
       }
       me = pos;
       const seen = new Set();
@@ -145,7 +156,7 @@
         o.to = to;
       }
       for (const [k, o] of things) if (!seen.has(k)) { root.remove(o.obj); things.delete(k); }
-      const sky = state.dark ? 0x02030a : state.sabotage ? 0x4a1620 : 0x86b9e8;
+      const sky = state.dark ? 0x02030a : state.sabotage ? 0x3b0d14 : 0x0f172a;
       scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, state.dark ? 14 : 60, state.dark ? 40 : 230);
       hemi.intensity = state.dark ? 0.25 : 1.9; sun.intensity = state.dark ? 0.1 : 2.2;
     }

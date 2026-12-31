@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Street Impostor</title>
+<title>Street Imposter</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{--bg:#0f1420;--card:#1b2333;--line:#2e3a52;--text:#eef2fa;--dim:#97a4bd;--go:#3bb273;--bad:#e4572e;--warn:#f2c14e}
@@ -58,12 +58,71 @@ background:repeating-radial-gradient(circle,transparent 0 33px,#35c8ff33 34px 35
 .award{display:flex;gap:10px;align-items:center;margin:10px 0;text-align:left}
 .confetti{position:fixed;top:-12px;width:8px;height:14px;z-index:2900;pointer-events:none;animation:fall 3s linear forwards}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+
+/* Tactical Spy design system */
+:root{--bg:#0F172A;--card:#1e293bcc;--line:#47556988;--text:#F8FAFC;--dim:#b6c2d6;--go:#06B6D4;--bad:#EF4444;--warn:#FBBF24}
+body{background:linear-gradient(#94a3b80d 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,#94a3b80d 1px,transparent 1px) 0 0/32px 32px,radial-gradient(900px 500px at 50% -10%,#1e3a5f,#0F172A 65%) fixed}
+button,input,select{min-height:48px}
+input[type=checkbox]{min-height:0;width:22px;height:22px}
+.card{background:var(--card);backdrop-filter:blur(12px)}
+button.go{background:linear-gradient(#22d3ee,#0891b2);box-shadow:0 4px 0 #0e5a6e;color:#04202a;border-color:#06B6D4}
+.logo span{color:#EF4444}
+.emblem{width:120px;height:120px;display:block;margin:6px auto;filter:drop-shadow(0 0 14px #06B6D488)}
+svg.i,.dock svg{width:24px;height:24px}
+body.ingame main:not(#overIn){padding:0}
+body.ingame #room>.row,body.ingame #gps,body.ingame #lobby,body.ingame #map{display:none}
+body.ingame #world{position:fixed;inset:0;height:auto;margin:0;border:0;border-radius:0;z-index:1}
+#status:empty{display:none}
+body.ingame #status{position:fixed;z-index:10;left:10px;right:10px;top:max(10px,env(safe-area-inset-top));max-width:520px;margin:auto}
+.pill{background:#0F172Ae6;border:1px solid var(--line);border-radius:22px;padding:10px 14px;box-shadow:0 8px 24px #0008}
+.pill .top{display:flex;align-items:center;gap:10px}.pill .top b{font-size:18px;letter-spacing:1px;flex:1}
+.pill .clock{font:800 20px ui-monospace,monospace}
+.pill button{min-height:36px;width:36px;padding:0;border-radius:50%}
+.alert{display:flex;gap:8px;align-items:center;color:#fecaca;font-weight:800;margin-top:6px}
+.alert i{width:14px;height:14px;border-radius:50%;background:#EF4444;box-shadow:0 0 12px 4px #EF4444;animation:blink .7s infinite alternate;flex:none}
+body.ingame #actions{position:fixed;z-index:10;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));max-width:520px;margin:auto}
+.dock .upper{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px}
+.dock .quick,.dock .prime{display:flex;gap:8px;align-items:flex-end}
+.dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#0F172Ad9;backdrop-filter:blur(10px);border-radius:18px;font-size:12px;padding:6px}
+.dock .quick button{width:56px;height:56px;color:#67e8f9}
+.dock button.on{border-color:#06B6D4;box-shadow:0 0 14px #06B6D4aa}
+.dock .circle{width:96px;height:96px;border-radius:50%;font-size:14px;font-weight:900;border:3px solid #06B6D4;color:#67e8f9;box-shadow:0 0 22px #06B6D466}
+.dock .circle.red{border-color:#EF4444;color:#fecaca;box-shadow:0 0 22px #EF444488}
+.dock .circle.small{width:72px;height:72px;font-size:12px}
+.dock .nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dock .nav button{height:62px}.dock .nav .red{color:#fca5a5;border-color:#EF444488}.dock .nav .cyan{color:#67e8f9;border-color:#06B6D488}
+.dock button:disabled{box-shadow:none}
+body.ingame #tasks{display:none;position:fixed;z-index:11;left:10px;right:10px;bottom:178px;max-height:48vh;overflow:auto;max-width:520px;margin:auto}
+body.ingame.sheet #tasks{display:block}
+body.ingame #tasks .card{background:#0F172Af2;margin:0}
+body.ingame #toast{bottom:auto;top:150px}
+.credit{position:absolute;right:6px;top:104px;font-size:10px;color:#94a3b8}
+.ring{width:84px;height:84px;border-radius:50%;margin:10px auto;display:grid;place-items:center;background:conic-gradient(#EF4444 calc(var(--p)*1%),#334155 0)}
+.ring b{width:68px;height:68px;border-radius:50%;background:#0F172A;display:grid;place-items:center;font-size:24px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.who{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;background:var(--card);border-radius:16px;min-height:128px}
+.who.sel{border-color:#EF4444;box-shadow:0 0 18px #EF4444aa}
+.who:disabled{opacity:1}.who.dead{opacity:.45}
+.face{width:52px;height:52px;border-radius:50%;border:4px solid;display:grid;place-items:center;font-size:22px;font-weight:900}
+.badge{font-size:11px;padding:2px 8px;border-radius:9px;background:#064e5c;color:#a5f3fc}.dead .badge{background:#7f1d1d;color:#fecaca}
+.votebar{display:flex;gap:10px;margin:12px 0}.votebar button{flex:1;min-height:56px;font-size:18px;font-weight:900}
+#meet h1{color:#f87171;text-align:center;text-transform:uppercase;letter-spacing:1px}
+#splash{background:linear-gradient(#ffffff10 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,#ffffff10 1px,transparent 1px) 0 0/28px 28px,radial-gradient(circle,#5f0f17,#000 75%);letter-spacing:1px}
+#splash.cyan{background:linear-gradient(#ffffff10 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,#ffffff10 1px,transparent 1px) 0 0/28px 28px,radial-gradient(circle,#0b4a5c,#000 75%)}
+#splash small{display:block;font-weight:800;letter-spacing:6px;margin:12px}
+#splash .gem{width:150px;height:150px;margin:20px auto;animation:pop .8s}
+#boot{position:fixed;inset:0;z-index:4000;background:#0F172A;display:grid;place-content:center;text-align:center;transition:opacity .5s}
+#boot .load{width:200px;height:6px;background:#1e293b;border-radius:9px;overflow:hidden;margin:18px auto}
+#boot .load i{display:block;height:100%;width:40%;background:#06B6D4;animation:slide 1s infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
 </style>
 </head>
 <body>
+<div id="boot"><div><svg class="emblem" viewBox="0 0 120 120"><path d="M60 8C36 8 20 26 20 47c0 28 40 65 40 65s40-37 40-65C100 26 84 8 60 8z" fill="#111827" stroke="#06B6D4" stroke-width="4"/><path d="M60 24c-16 0-23 14-23 27 0 7-3 13-7 18 18 11 42 11 60 0-4-5-7-11-7-18 0-13-7-27-23-27z" fill="#EF4444"/><ellipse cx="60" cy="51" rx="13" ry="15" fill="#0b0f1a"/><path d="M52 49h6M62 49h6" stroke="#06B6D4" stroke-width="3" stroke-linecap="round"/></svg><div class="logo">STREET<span>IMPOSTER</span></div><div class="load"><i></i></div><p class="dim">Calibrating radar...</p></div></div>
 <main>
   <section id="home">
-    <div class="logo">STREET<span>IMPOSTOR</span></div>
+    <svg class="emblem" viewBox="0 0 120 120"><path d="M60 8C36 8 20 26 20 47c0 28 40 65 40 65s40-37 40-65C100 26 84 8 60 8z" fill="#111827" stroke="#06B6D4" stroke-width="4"/><path d="M60 24c-16 0-23 14-23 27 0 7-3 13-7 18 18 11 42 11 60 0-4-5-7-11-7-18 0-13-7-27-23-27z" fill="#EF4444"/><ellipse cx="60" cy="51" rx="13" ry="15" fill="#0b0f1a"/><path d="M52 49h6M62 49h6" stroke="#06B6D4" stroke-width="3" stroke-linecap="round"/></svg>
+    <div class="logo">STREET<span>IMPOSTER</span></div>
     <p class="dim" style="text-align:center">Run. Bluff. Vote. Your street is the map.</p>
     <div id="radar"><i style="left:58px;top:60px;background:#e4572e"></i><i style="left:138px;top:84px;background:#3bb273;animation-delay:.4s"></i><i style="left:84px;top:140px;background:#2e86ab;animation-delay:.8s"></i></div>
     <div class="card">
@@ -119,6 +178,9 @@ background:repeating-radial-gradient(circle,transparent 0 33px,#35c8ff33 34px 35
 <script src="scene.js"></script>
 <script>
 const $ = id => document.getElementById(id);
+// The Android app shows its own loading screen
+if (navigator.userAgent.includes('SIApp')) $('boot').remove();
+else setTimeout(() => { $('boot').style.opacity = 0; setTimeout(() => $('boot').remove(), 500); }, 1800);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Add ?p=2, ?p=3 to the address to test several players on one device
 const KEY = 'si' + (new URLSearchParams(location.search).get('p') || '');
@@ -143,7 +205,9 @@ function sound(notes, type) {
 }
 document.addEventListener('pointerdown', () => { try { audio = audio || new AudioContext(); audio.resume(); } catch (e) {} });
 function splash(title, sub, color) {
-  $('splash').innerHTML = '<div><b style="color:' + color + '">' + title + '</b>' + sub + '</div>';
+  const red = title === 'IMPOSTOR' || title === 'IMPOSTER';
+  $('splash').className = red ? '' : 'cyan';
+  $('splash').innerHTML = '<div><small>STREET IMPOSTER</small><svg class="gem" viewBox="0 0 100 100" fill="none" stroke="' + color + '" stroke-width="3" style="filter:drop-shadow(0 0 12px ' + color + ')"><path d="M50 4 96 50 50 96 4 50z"/><path d="M50 20 80 50 50 80 20 50z"/>' + (red ? '<path d="M50 34 66 62H34z" fill="' + color + '"/>' : '<circle cx="50" cy="50" r="13" fill="' + color + '"/>') + '</svg><b style="color:' + color + '">' + title + '</b>' + sub + '</div>';
   $('splash').style.display = 'grid'; setTimeout(() => $('splash').style.display = 'none', 3000);
 }
 function flash() { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.85; setTimeout(() => { f.style.transition = 'opacity .9s'; f.style.opacity = 0; }, 120); sound([220, 140, 80], 'sawtooth'); }
@@ -192,10 +256,10 @@ async function enter(path) {
 }
 const HELP = [
   ['1. Gather', 'One player creates a room and shares the code. Meet in a safe open ground. You need 3 or more players.'],
-  ['2. Secret roles', 'Most players are Crewmates. A few are secret Impostors. Do not show your screen to anyone.'],
+  ['2. Secret roles', 'Most players are Crewmates. A few are secret Imposters. Do not show your screen to anyone.'],
   ['3. Do tasks', 'Walk to the yellow beacons, or take the photo the task asks for. AI checks your photo.'],
-  ['4. Impostors', 'Get close to a crewmate and press Kill. Sabotage lights or the reactor to cause panic.'],
-  ['5. Meetings', 'Report a body or call a meeting. Talk, then vote. Vote out every Impostor or finish all tasks to win.']
+  ['4. Imposters', 'Get close to a crewmate and press Kill. Sabotage lights or the reactor to cause panic.'],
+  ['5. Meetings', 'Report a body or call a meeting. Talk, then vote. Vote out every Imposter or finish all tasks to win.']
 ];
 let step = 0;
 function showHelp(i) { step = i; $('help').style.display = 'grid'; $('helpTitle').textContent = HELP[i][0]; $('helpText').textContent = HELP[i][1]; $('helpStep').textContent = (i + 1) + ' of ' + HELP.length; $('helpNext').textContent = i === HELP.length - 1 ? 'Got it' : 'Next'; }
@@ -211,6 +275,7 @@ function confetti() {
 }
 function goHome() {
   session = null; state = null; localStorage.removeItem(KEY);
+  document.body.classList.remove('ingame', 'sheet'); sheet = false;
   $('home').hidden = false; $('room').hidden = true; $('over').style.display = 'none';
 }
 
@@ -272,28 +337,55 @@ function btn(action, text, cls, off) {
   return '<button class="grow ' + (cls || '') + '" data-a="' + esc(JSON.stringify(action)) + '"' + (off ? ' disabled' : '') + '>' + text + '</button>';
 }
 
+const ICON = {'pin': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.800 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>', 'horn': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4l11 4V6L3 10zM7 15.5V19h3v-2.4M17 9a4 4 0 0 1 0 6"/></svg>', 'wrench': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6a4 4 0 0 0-5 5L4 16.500 7.500 20l5.500-5.500a4 4 0 0 0 5-5l-2.5 2.5-3-.5-.5-3z"/></svg>', 'radar': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/><path d="M12 12l6-6"/></svg>', 'cross': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg>', 'bolt': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>'};
+let sheet = false, sabMenu = false, radio = false, pick = null, meetingKey = null;
+const closeTo = (o, limit) => { const p = myPos(); return o && p && metres(p, o) - Math.min((p.acc || 0) / 2, 8) <= limit; };
+
+function dockButton(label, icon, attrs, cls, off) {
+  return '<button class="' + cls + '" ' + attrs + (off ? ' disabled' : '') + '>' + ICON[icon] + '<span>' + label + '</span></button>';
+}
+const actionAttr = a => 'data-a="' + esc(JSON.stringify(a)) + '"';
+
 function renderActions() {
   const v = state, m = v.me, s = v.settings, p = myPos();
   if (v.phase !== 'playing' || !p) { paint('actions', ''); paint('tasks', ''); return; }
-  const close = (o, limit) => o && metres(p, o) - Math.min((p.acc || 0) / 2, 8) <= limit;
-  let a = '';
-  if (m.alive) {
-    v.bodies.forEach(b => { if (close(b, s.reportDistance)) a += btn({ type: 'report', id: b.id }, 'Report ' + esc(b.name), 'warn'); });
-    a += btn({ type: 'meeting' }, 'Meeting (' + m.meetingsLeft + ')' + (m.meetingIn ? ' ' + m.meetingIn + 's' : ''), 'warn', !m.meetingsLeft || m.meetingIn > 0 || v.sabotage || !close(v.centre, s.reportDistance));
-  }
-  if (m.impostor) {
-    if (m.alive) v.players.forEach(o => {
-      if (o.alive && !o.impostor && close(o.pos, s.killDistance)) a += btn({ type: 'kill', id: o.id }, 'Kill ' + esc(o.name) + (m.killIn ? ' ' + m.killIn + 's' : ''), 'bad', m.killIn > 0);
-    });
-    a += '<span class="dim" style="width:100%">Kill ' + (m.killIn ? 'ready in ' + m.killIn + 's' : 'is ready. Get within ' + s.killDistance + ' m.') + '</span>';
-    if (s.sabotage && !v.sabotage) ['lights', 'reactor'].forEach(k => a += btn({ type: 'sabotage', kind: k }, 'Sabotage ' + k + (m.sabotageIn ? ' ' + m.sabotageIn + 's' : ''), 'bad', m.sabotageIn > 0));
-  }
-  if (v.sabotage && v.sabotage.kind === 'lights' && m.alive && close(v.sabotage.spots[0], s.taskDistance)) a += btn({ type: 'fixLights' }, 'Fix lights', 'go');
-  paint('actions', '<div class="row">' + a + '</div>');
+  const open = m.tasks.filter(t => !t.done);
+  const usable = !m.impostor && open.find(t => t.anywhere === true ? false : closeTo(t.spot, s.taskDistance)) || (!m.impostor && open.find(t => t.anywhere));
+  const body = m.alive && v.bodies.find(b => closeTo(b, s.reportDistance));
+  const target = m.impostor && m.alive && v.players.find(o => o.alive && !o.impostor && closeTo(o.pos, s.killDistance));
+  const lights = v.sabotage && v.sabotage.kind === 'lights' && m.alive && closeTo(v.sabotage.spots[0], s.taskDistance);
 
+  let prime = '';
+  const report = body ? dockButton('REPORT', 'horn', actionAttr({ type: 'report', id: body.id }), 'circle red' + (m.impostor ? ' small' : ''), false) : '';
+  if (m.impostor) {
+    prime = report + dockButton(target ? 'KILL' + (m.killIn ? ' ' + m.killIn + 's' : '') : m.killIn ? m.killIn + 's' : 'KILL', 'cross', target ? actionAttr({ type: 'kill', id: target.id }) : '', 'circle red', !target || m.killIn > 0);
+    if (lights) prime = dockButton('FIX', 'bolt', actionAttr({ type: 'fixLights' }), 'circle small', false) + prime;
+  } else if (report) prime = report;
+  else if (lights) prime = dockButton('FIX', 'bolt', actionAttr({ type: 'fixLights' }), 'circle', false);
+  else prime = dockButton('USE', 'wrench', usable ? 'data-task="' + usable.id + '"' : '', 'circle', !usable || m.busy || !!m.stay);
+
+  const canSab = m.impostor && s.sabotage && !v.sabotage && !m.sabotageIn;
+  let menu = '';
+  if (sabMenu && canSab) menu = '<div class="row">' + ['lights', 'reactor'].map(k => btn({ type: 'sabotage', kind: k }, 'Sabotage ' + k, 'bad')).join('') + '</div>';
+  const meetingOff = !m.alive || !m.meetingsLeft || m.meetingIn > 0 || !!v.sabotage || !closeTo(v.centre, s.reportDistance);
+  paint('actions', '<div class="dock">' + menu + '<div class="upper"><div class="quick">' +
+    dockButton('Map', 'pin', 'data-ui="map"', World.flat ? 'on' : '', false) +
+    dockButton('Tasks', 'wrench', 'data-ui="tasks"', sheet && !radio ? 'on' : '', false) +
+    dockButton('Radio', 'radar', 'data-ui="radio"', sheet && radio ? 'on' : '', false) +
+    '</div><div class="prime">' + prime + '</div></div><div class="nav">' +
+    dockButton('Sabotage' + (m.impostor && m.sabotageIn ? ' ' + m.sabotageIn + 's' : ''), 'bolt', 'data-ui="sab"', 'red', !canSab) +
+    dockButton('Task', 'wrench', 'data-ui="tasks"', 'cyan', false) +
+    dockButton('Emergency' + (m.meetingIn ? ' ' + m.meetingIn + 's' : ' (' + m.meetingsLeft + ')'), 'horn', actionAttr({ type: 'meeting' }), 'red', meetingOff) +
+    '</div></div>');
+  document.body.classList.toggle('sheet', sheet);
+
+  if (radio) {
+    paint('tasks', '<div class="card"><h2>Radio feed</h2>' + ((m.notes || []).slice().reverse().map(n => '<p>' + esc(n.text) + '</p>').join('') || '<p class="dim">No messages yet.</p>') + '</div>');
+    return;
+  }
   let h = '<div class="card"><h2>' + (m.impostor ? 'Fake tasks (pretend)' : 'Your tasks') + '</h2>';
   m.tasks.forEach(t => {
-    const d = t.anywhere ? 0 : Math.round(metres(p, t.spot)), here = t.anywhere || close(t.spot, s.taskDistance);
+    const d = t.anywhere ? 0 : Math.round(metres(p, t.spot)), here = t.anywhere || closeTo(t.spot, s.taskDistance);
     h += '<div class="row"><div class="grow"><b>' + (t.done ? '&#10003; ' : '') + esc(t.title) + '</b><div class="dim">' + (t.done ? 'Done' : t.anywhere ? 'Anywhere' : d + ' m away') +
       (t.type === 'photo' && !t.done ? ' &middot; show: ' + esc(t.check) : '') + (t.type === 'code' && !t.done && here ? ' &middot; code: <b>' + t.code + '</b>' : '') + '</div>' + (t.ref && !t.done ? '<img alt="Find this" src="ref/' + v.code + '/' + t.ref + '" style="width:120px;border-radius:8px;margin-top:4px">' : '') + '</div>';
     if (!t.done && !m.impostor) {
@@ -305,7 +397,7 @@ function renderActions() {
   paint('tasks', h + '</div>');
 }
 
-const LABELS = { impostors:'Impostors', confirmEjects:'Confirm ejects', meetings:'Emergency meetings each', meetingCooldown:'Meeting cooldown (s)', discussionTime:'Discussion time (s)', votingTime:'Voting time (s)', anonymousVotes:'Anonymous votes', killCooldown:'Kill cooldown (s)', killDistance:'Kill distance (m)', crewVision:'Crewmate vision (m)', impostorVision:'Impostor vision (m)', reportDistance:'Report / button distance (m)', taskBar:'Task bar updates', visualTasks:'Visual tasks', commonTasks:'Common tasks', longTasks:'Long tasks', shortTasks:'Short tasks', taskDistance:'Task distance (m)', playRadius:'Play area radius (m)', sabotage:'Sabotage', sabotageCooldown:'Sabotage cooldown (s)', reactorTime:'Reactor time (s)', aiCheck:'AI photo checking', testMode:'Test mode (tap map to move)' };
+const LABELS = { impostors:'Imposters', confirmEjects:'Confirm ejects', matchTime:'Match time (minutes, 0 = no limit)', meetings:'Emergency meetings each', meetingCooldown:'Meeting cooldown (s)', discussionTime:'Discussion time (s)', votingTime:'Voting time (s)', anonymousVotes:'Anonymous votes', killCooldown:'Kill cooldown (s)', killDistance:'Kill distance (m)', crewVision:'Crewmate vision (m)', impostorVision:'Imposter vision (m)', reportDistance:'Report / button distance (m)', taskBar:'Task bar updates', visualTasks:'Visual tasks', commonTasks:'Common tasks', longTasks:'Long tasks', shortTasks:'Short tasks', taskDistance:'Task distance (m)', playRadius:'Play area radius (m)', sabotage:'Sabotage', sabotageCooldown:'Sabotage cooldown (s)', reactorTime:'Reactor time (s)', aiCheck:'AI photo checking', testMode:'Test mode (tap map to move)' };
 function buildSettings() {
   $('settings').innerHTML = Object.entries(LABELS).map(([k, label]) => {
     let input;
@@ -336,25 +428,26 @@ function renderOverlay() {
   if (v.phase !== 'meeting' && v.phase !== 'ended') { box.style.display = 'none'; cache.overIn = null; $('overIn').innerHTML = ''; return; }
   box.style.display = 'block';
   if (v.phase === 'ended') {
-    paint('overIn', '<h1>' + (v.winner === 'crew' ? 'Crewmates win' : 'Impostors win') + '</h1><p>' + esc(v.reason) + '</p><div class="card">' +
-      v.players.map(o => '<div class="row"><span class="dot" style="background:' + o.color + '"></span><span class="grow">' + esc(o.name) + '</span><b>' + (o.impostor ? 'Impostor' : 'Crewmate') + '</b></div>').join('') +
+    paint('overIn', '<h1>' + (v.winner === 'crew' ? 'Crewmates win' : 'Imposters win') + '</h1><p>' + esc(v.reason) + '</p><div class="card">' +
+      v.players.map(o => '<div class="row"><span class="dot" style="background:' + o.color + '"></span><span class="grow">' + esc(o.name) + '</span><b>' + (o.impostor ? 'Imposter' : 'Crewmate') + '</b></div>').join('') +
       '</div>' + ((v.awards || []).length ? '<div class="card"><h2>Awards</h2>' + v.awards.map(a => '<div class="award"><span class="dot" style="background:' + a.color + ';width:30px;height:30px"></span><div><b>' + a.title + '</b><div class="dim">' + esc(a.name) + ' &middot; ' + a.value + '</div></div></div>').join('') + '</div>' : '') + '<div class="row">' + (v.me.host ? btn({ type: 'again' }, 'Play again', 'go') : '<span class="dim">Waiting for the host.</span>') + btn({ type: 'leave' }, 'Leave') + '</div>');
     return;
   }
   if (!$('mHead')) {
     cache.overIn = null;
-    $('overIn').innerHTML = '<div id="mHead"></div><div class="card" id="mVotes"></div><div class="card"><div id="mChat" style="max-height:32vh;overflow:auto"></div><div class="row"><input class="grow" id="chatText" maxlength="200" placeholder="Say something"><button id="chatSend">Send</button></div></div>';
+    $('overIn').innerHTML = '<div id="meet"><div id="mHead"></div><div id="mVotes"></div><div class="card"><div id="mChat" style="max-height:28vh;overflow:auto"></div><div class="row"><input class="grow" id="chatText" maxlength="200" placeholder="Say something"><button id="chatSend">Send</button></div></div></div>';
     ['mHead', 'mVotes', 'mChat'].forEach(k => cache[k] = null);
   }
-  const m = v.meeting;
-  paint('mHead', '<h1>' + (m.body ? 'Body reported' : 'Emergency meeting') + '</h1><p>' + esc(m.by) + (m.body ? ' found ' + esc(m.body) + '.' : ' pressed the button.') + ' Everyone walk to the meeting point.</p><p><b>' +
-    (m.stage === 'discuss' ? 'Discuss: ' : m.stage === 'vote' ? 'Vote: ' : 'Result: ') + m.left + 's</b></p>');
-  if (m.stage === 'result') paint('mVotes', '<h2>' + esc(m.result.text) + '</h2>' + m.result.lines.map(l => '<div>' + esc(l) + '</div>').join(''));
+  const m = v.meeting, key = v.gameId + m.by + m.body;
+  if (meetingKey !== key || m.stage === 'result') { pick = null; meetingKey = key; }
+  const total = m.stage === 'discuss' ? v.settings.discussionTime : m.stage === 'vote' ? v.settings.votingTime : 8;
+  paint('mHead', '<h1>' + (m.body ? 'Body reported' : 'Emergency meeting') + '</h1><div class="ring" style="--p:' + Math.min(100, 100 * m.left / (total || 1)) + '"><b>' + m.left + '</b></div><p style="text-align:center">' + esc(m.by) + (m.body ? ' found ' + esc(m.body) + '.' : ' pressed the button.') + ' <b>' +
+    (m.stage === 'discuss' ? 'Discuss now.' : m.stage === 'vote' ? 'Vote now.' : 'Result.') + '</b></p>');
+  if (m.stage === 'result') paint('mVotes', '<div class="card"><h2>' + esc(m.result.text) + '</h2>' + m.result.lines.map(l => '<div>' + esc(l) + '</div>').join('') + '</div>');
   else {
     const can = m.stage === 'vote' && v.me.alive && !m.myVote;
-    paint('mVotes', v.players.map(o => '<div class="row"><span class="dot" style="background:' + o.color + '"></span><span class="grow" style="' + (o.alive ? '' : 'text-decoration:line-through;opacity:.5') + '">' + esc(o.name) +
-      (m.voted.includes(o.id) ? ' <span class="dim">voted</span>' : '') + '</span>' + (o.alive ? '<button class="' + (m.myVote === o.id ? 'go' : '') + '" data-a="' + esc(JSON.stringify({ type: 'vote', id: o.id })) + '"' + (can ? '' : ' disabled') + '>Vote</button>' : '') + '</div>').join('') +
-      '<div class="row">' + btn({ type: 'vote', id: 'skip' }, 'Skip vote', m.myVote === 'skip' ? 'go' : '', !can) + '</div>' + (v.me.alive ? '' : '<p class="dim">You are a ghost. Only ghosts see your messages.</p>'));
+    paint('mVotes', '<div class="grid">' + v.players.map(o => '<button class="who' + (o.alive ? '' : ' dead') + ((m.myVote || pick) === o.id ? ' sel' : '') + '" data-pick="' + o.id + '"' + (can && o.alive ? '' : ' disabled') + '><span class="face" style="border-color:' + o.color + '">' + esc(o.name.charAt(0).toUpperCase()) + '</span><b>' + esc(o.name) + (o.id === v.me.id ? ' (you)' : '') + '</b><span class="badge">' + (o.alive ? (m.voted.includes(o.id) ? 'Voted' : 'Alive') : 'Eliminated') + '</span></button>').join('') +
+      '</div><div class="votebar"><button class="bad" data-cast="1"' + (can && pick ? '' : ' disabled') + '>VOTE</button><button data-a="' + esc(JSON.stringify({ type: 'vote', id: 'skip' })) + '"' + (can ? '' : ' disabled') + (m.myVote === 'skip' ? ' class="go"' : '') + '>SKIP</button></div>' + (v.me.alive ? '' : '<p class="dim">You are a ghost. Only ghosts see your messages.</p>'));
   }
   paint('mChat', m.chat.map(c => '<div><b style="color:' + c.color + '">' + esc(c.name) + (c.ghost ? ' (ghost)' : '') + ':</b> ' + esc(c.text) + '</div>').join('') || '<span class="dim">No messages yet.</span>');
 }
@@ -363,21 +456,26 @@ function render() {
   const v = state;
   $('home').hidden = true; $('room').hidden = false; $('lobby').hidden = v.phase !== 'lobby';
   $('title').textContent = 'Room ' + v.code;
+  document.body.classList.toggle('ingame', v.phase !== 'lobby');
+  if (v.phase !== 'playing') { sheet = false; sabMenu = false; document.body.classList.remove('sheet'); }
   const p = myPos();
   $('gps').textContent = p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'GPS accuracy about ' + Math.round(p.acc || 0) + ' m. Keep this screen open.' : 'Waiting for location. Allow location access.';
   if (v.phase !== lastPhase) { if (v.phase === 'meeting') { buzz(); sound([660, 660, 880], 'square'); }
     if (v.phase === 'ended') { sound([523, 659, 784, 1047]); confetti(); } if (v.phase === 'playing') centred = false; lastPhase = v.phase; }
   let status = '';
   if (v.phase === 'playing') {
-    if (v.gameId !== lastGame) { lastGame = v.gameId; lastNote = 0; splash(v.me.impostor ? 'IMPOSTOR' : 'CREWMATE', v.me.impostor ? 'Blend in. Hunt quietly.' : 'Finish your tasks. Trust no one.', v.me.impostor ? '#ff5d5d' : '#57e39a'); sound(v.me.impostor ? [196, 185, 147] : [392, 523, 659, 784]); buzz(); wasAlive = true; }
+    if (v.gameId !== lastGame) { lastGame = v.gameId; lastNote = 0; splash(v.me.impostor ? 'IMPOSTER' : 'CREWMATE', v.me.impostor ? 'Blend in. Hunt quietly.' : 'Finish your tasks. Trust no one.', v.me.impostor ? '#ff5d5d' : '#57e39a'); sound(v.me.impostor ? [196, 185, 147] : [392, 523, 659, 784]); buzz(); wasAlive = true; }
     if (wasAlive && !v.me.alive) { flash(); buzz(); }
     wasAlive = v.me.alive;
     if (v.sabotage && !wasSabotage) sound([880, 440, 880, 440], 'square');
     wasSabotage = !!v.sabotage;
     (v.me.notes || []).forEach(n => { if (n.n > lastNote) { lastNote = n.n; toast(n.text); buzz(); sound([784, 1047]); } });
-    status = '<div class="card"><b style="color:' + (v.me.impostor ? 'var(--bad)' : 'var(--go)') + '">' + (v.me.impostor ? 'Impostor' : 'Crewmate') + (v.me.alive ? '' : ' (ghost)') + '</b>' +
-      (v.progress ? '<div class="dim">All tasks: ' + v.progress.done + ' / ' + v.progress.total + '</div><div class="bar"><i style="width:' + (v.progress.total ? 100 * v.progress.done / v.progress.total : 0) + '%"></i></div>' : '') +
-      (v.sabotage ? '<p style="color:var(--bad)"><b>' + (v.sabotage.kind === 'lights' ? (v.dark ? 'LIGHTS OUT. Go to the switch to fix.' : 'Lights are sabotaged.') : 'REACTOR: two players, one at each point. ' + v.sabotage.left + 's') + '</b></p>' : '') + '</div>';
+    const clock = v.sabotage && v.sabotage.left != null ? v.sabotage.left : v.timeLeft;
+    const danger = v.sabotage ? (v.sabotage.kind === 'lights' ? (v.dark ? 'LIGHTS OUT. Go to the switch.' : 'Lights are sabotaged.') : 'REACTOR: two players, one at each point.') : v.bodies.length ? 'Body nearby!' : '';
+    status = '<div class="pill"><div class="top"><b style="color:' + (v.me.impostor ? '#f87171' : '#22d3ee') + '">' + (v.me.impostor ? 'IMPOSTER' : 'CREWMATE') + (v.me.alive ? '' : ' (ghost)') + '</b>' +
+      (clock == null ? '' : '<span class="clock">' + Math.floor(clock / 60) + ':' + String(clock % 60).padStart(2, '0') + '</span>') + '<button data-ui="leave" aria-label="Leave">&times;</button></div>' +
+      (v.progress ? '<div class="dim">Tasks ' + v.progress.done + ' / ' + v.progress.total + ' &middot; GPS &plusmn;' + Math.round((myPos() || {}).acc || 0) + ' m' + (v.settings.testMode ? ' &middot; TEST MODE' : '') + '</div><div class="bar"><i style="width:' + (v.progress.total ? 100 * v.progress.done / v.progress.total : 0) + '%"></i></div>' : '') +
+      (danger ? '<div class="alert"><i></i>' + danger + '</div>' : '') + '</div>';
   }
   paint('status', status);
   drawMap(); renderActions();
@@ -388,7 +486,17 @@ function render() {
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.a) {
+  if (b.dataset.ui) {
+    const u = b.dataset.ui;
+    if (u === 'leave') { if (confirm('Leave this game?')) act({ type: 'leave' }).then(goHome); return; }
+    if (u === 'map') World.flat = !World.flat;
+    if (u === 'tasks') { sheet = !(sheet && !radio); radio = false; }
+    if (u === 'radio') { sheet = !(sheet && radio); radio = true; }
+    if (u === 'sab') sabMenu = !sabMenu;
+    renderActions();
+  } else if (b.dataset.pick) { pick = b.dataset.pick; renderOverlay();
+  } else if (b.dataset.cast) { if (pick) act({ type: 'vote', id: pick });
+  } else if (b.dataset.a) {
     const a = JSON.parse(b.dataset.a);
     if (a.type === 'leave') { act(a).then(goHome); return; }
     act(a);

@@ -1,4 +1,4 @@
-// Street Impostor: game server. No npm packages needed. Node 18+.
+// Street Imposter: game server. No npm packages needed. Node 18+.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -13,7 +13,7 @@ const rooms = new Map();
 const RULES = {
   impostors: [1, 3, 1], killCooldown: [10, 90, 30], killDistance: [3, 30, 10],
   crewVision: [10, 300, 40], impostorVision: [10, 300, 60], reportDistance: [3, 30, 12],
-  meetings: [0, 9, 1], meetingCooldown: [0, 90, 20], discussionTime: [0, 180, 45], votingTime: [15, 300, 90],
+  matchTime: [0, 60, 15], meetings: [0, 9, 1], meetingCooldown: [0, 90, 20], discussionTime: [0, 180, 45], votingTime: [15, 300, 90],
   commonTasks: [0, 4, 1], longTasks: [0, 6, 1], shortTasks: [0, 8, 2],
   taskDistance: [5, 40, 15], playRadius: [15, 500, 50], sabotageCooldown: [20, 180, 60], reactorTime: [30, 180, 60],
   confirmEjects: true, anonymousVotes: false, visualTasks: true, sabotage: true, aiCheck: true, testMode: false
@@ -96,7 +96,7 @@ function start(room) {
     });
   }
   Object.assign(room, {
-    phase: 'playing', gameId: id(4), bodies: [], meeting: null, sabotage: null, winner: null, reason: '',
+    timeLeft: s.matchTime * 60000, ticked: now(), phase: 'playing', gameId: id(4), bodies: [], meeting: null, sabotage: null, winner: null, reason: '',
     sabotageAt: now() + s.sabotageCooldown * 1000, meetingAt: now() + s.meetingCooldown * 1000
   });
 }
@@ -114,7 +114,7 @@ function checkWin(room) {
   const imp = alive(room).filter(p => p.impostor).length, crew = alive(room).length - imp;
   const t = progress(room);
   if (imp === 0) end(room, 'crew', 'All impostors are out.');
-  else if (imp >= crew) end(room, 'impostor', 'Impostors equal or outnumber the crew.');
+  else if (imp >= crew) end(room, 'impostor', 'Imposters equal or outnumber the crew.');
   else if (t.total && t.done === t.total) end(room, 'crew', 'All tasks are complete.');
 }
 
@@ -140,7 +140,7 @@ function tally(room) {
     if (out) {
       out.alive = false;
       text = out.name + ' was ejected.';
-      if (room.settings.confirmEjects) text = out.name + (out.impostor ? ' was an Impostor.' : ' was not an Impostor.');
+      if (room.settings.confirmEjects) text = out.name + (out.impostor ? ' was an Imposter.' : ' was not an Imposter.');
     }
   }
   for (const [voter, choice] of Object.entries(m.votes)) {
@@ -157,6 +157,12 @@ function tally(room) {
 
 function tick(room) {
   const t = now(), s = room.settings;
+  // The match clock only runs outside meetings
+  if (room.phase === 'playing' && s.matchTime) {
+    room.timeLeft -= t - room.ticked;
+    if (room.timeLeft <= 0) { room.ticked = t; return end(room, 'impostor', 'Time ran out.'); }
+  }
+  room.ticked = t;
   if (room.phase === 'meeting') {
     const m = room.meeting, voters = alive(room);
     if (m.stage === 'discuss' && t >= m.until) Object.assign(m, { stage: 'vote', until: t + s.votingTime * 1000 });
@@ -330,7 +336,7 @@ async function act(room, p, a) {
     case 'stay': case 'code': case 'photo': {
       const mine = playing && p.tasks.find(x => x.id === a.id);
       if (!mine || mine.done) return 'Task not available.';
-      if (p.impostor) return 'Impostors only pretend to do tasks.';
+      if (p.impostor) return 'Imposters only pretend to do tasks.';
       const task = room.tasks.find(x => x.id === mine.id);
       if (task.type !== a.type) return 'Wrong task type.';
       if (!task.anywhere && !near(p.pos, room.spots[task.id], s.taskDistance)) return 'Walk to the task spot first.';
@@ -395,6 +401,7 @@ function view(room, p) {
     })
   });
   v.centre = room.centre;
+  v.timeLeft = s.matchTime ? Math.max(0, Math.ceil(room.timeLeft / 1000)) : null;
   v.gameId = room.gameId;
   v.dark = !!dark;
   const show = s.taskBar === 'always' || (s.taskBar === 'meetings' && room.phase === 'meeting');
@@ -503,4 +510,4 @@ setInterval(() => {
     else tick(room);
   }
 }, 500).unref();
-server.listen(PORT, () => console.log('Street Impostor on http://localhost:' + PORT + (GEMINI_KEY ? ' (AI on)' : ' (AI off: no GEMINI_API_KEY)')));
+server.listen(PORT, () => console.log('Street Imposter on http://localhost:' + PORT + (GEMINI_KEY ? ' (AI on)' : ' (AI off: no GEMINI_API_KEY)')));
