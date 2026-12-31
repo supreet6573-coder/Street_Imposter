@@ -118,6 +118,29 @@ body.ingame #toast{bottom:auto;top:150px}
 #boot .load{width:200px;height:6px;background:#1e293b;border-radius:9px;overflow:hidden;margin:18px auto}
 #boot .load i{display:block;height:100%;width:40%;background:#06B6D4;animation:slide 1s infinite}
 @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+
+/* Menu polish */
+body:not(.ingame) main{padding:20px 18px 48px}
+input{border-radius:14px}input:focus,select:focus{outline:2px solid #06B6D4;border-color:transparent}
+button{border-radius:14px;letter-spacing:.3px}
+.card{border-radius:20px;border-color:#64748b44;box-shadow:0 12px 32px #0007,inset 0 1px 0 #ffffff12}
+h2{text-transform:uppercase;font-size:13px;letter-spacing:2px;color:#67e8f9}
+details summary{min-height:32px;cursor:pointer}
+#players .row{background:#0f172a99;border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+#players .dot{width:22px;height:22px;border:3px solid #ffffffaa}
+.code{text-align:center}.code b{display:block;font:900 42px ui-monospace,monospace;letter-spacing:10px;color:#fff;text-shadow:0 0 18px #06B6D4}
+#start{min-height:60px;font-size:19px;text-transform:uppercase;letter-spacing:2px}
+#toast{background:#0F172Af5;color:#F8FAFC;border:1px solid #06B6D4;box-shadow:0 8px 30px #000a}
+#gear{position:fixed;top:12px;right:12px;z-index:1500;width:48px;height:48px;padding:0;border-radius:50%;font-size:20px;background:#0F172Acc}
+body.ingame #gear{display:none}
+body:not(.ingame) #room>.row{padding-right:56px}
+#audio{position:fixed;inset:0;z-index:2900;background:#020617cc;display:none;place-items:center;padding:20px}
+#audio .card{width:100%;max-width:360px}
+#loading{position:fixed;inset:0;z-index:3500;background:radial-gradient(circle,#12304a,#020617 75%);display:none;place-content:center;justify-items:center;text-align:center;padding:24px}
+#loading .spin{width:130px;height:130px;border-radius:50%;border:3px solid #06B6D433;border-top-color:#06B6D4;border-bottom-color:#EF4444;animation:spin 1s linear infinite;box-shadow:0 0 30px #06B6D455}
+#loading h3{font-size:24px;letter-spacing:3px;text-transform:uppercase;margin:26px 0 4px}
+#loading .load{width:240px;height:8px;background:#1e293b;border-radius:9px;overflow:hidden;margin-top:18px}
+#loading .load i{display:block;height:100%;background:linear-gradient(90deg,#06B6D4,#22d3ee);width:0;transition:width 1.6s ease-out}
 </style>
 </head>
 <body>
@@ -147,6 +170,7 @@ body.ingame #toast{bottom:auto;top:150px}
     <div id="tasks"></div>
 
     <div id="lobby" hidden>
+      <div class="card code"><span class="dim">ROOM CODE</span><b id="bigCode"></b><button id="copy">Copy code</button></div>
       <div class="card"><h2>Players</h2><div id="players"></div></div>
       <div id="hostOnly">
         <details class="card"><summary><b>Game settings</b></summary><div id="settings"></div></details>
@@ -172,6 +196,13 @@ body.ingame #toast{bottom:auto;top:150px}
 </main>
 <div id="over"><main id="overIn"></main></div>
 <div id="toast"></div>
+<button id="gear" aria-label="Sound and display">&#9881;</button>
+<div id="audio"><div class="card"><h2>Sound and display</h2>
+<label class="row"><span class="grow">Background music</span><input type="checkbox" id="optMusic"></label>
+<label class="row"><span class="grow">Button and game sounds</span><input type="checkbox" id="optSfx"></label>
+<label class="row"><span class="grow">GPS debug text</span><input type="checkbox" id="optDebug"></label>
+<button class="go big" id="audioClose">Done</button></div></div>
+<div id="loading"><div class="spin"></div><h3 id="loadTitle"></h3><div class="dim" id="loadText"></div><div class="load"><i id="loadBar"></i></div></div>
 <div id="help"><div class="card"><h2 id="helpTitle"></h2><p id="helpText"></p><p class="dim" id="helpStep"></p><div class="row"><button class="grow" id="helpClose">Close</button><button class="grow go" id="helpNext">Next</button></div></div></div>
 <div id="splash"></div><div id="flash"></div>
 <div id="shot"><video id="video" autoplay playsinline muted></video><div class="row"><button class="grow" id="shotCancel">Cancel</button><button class="grow go" id="shotTake">Capture</button></div></div>
@@ -195,18 +226,72 @@ const cache = {};
 // Only rewrite a block when its content changes, so taps are not lost between updates
 function paint(id, html) { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } }
 function toast(text) { const t = $('toast'); t.textContent = text; t.style.display = 'block'; clearTimeout(t.timer); t.timer = setTimeout(() => t.style.display = 'none', 4500); }
-let audio = null;
-function sound(notes, type) {
+// Audio: every sound is generated on the phone, so there are no files to license or download
+const prefs = Object.assign({ music: true, sfx: true, debug: false }, JSON.parse(localStorage.getItem('siPrefs') || '{}'));
+let audio = null, musicBus = null, beat = 0, nextBeat = 0;
+function unlockAudio() {
   try {
-    audio = audio || new AudioContext(); audio.resume();
-    notes.forEach((f, i) => {
-      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.14;
-      o.type = type || 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.32);
-    });
+    if (!audio) { audio = new AudioContext(); musicBus = audio.createGain(); musicBus.connect(audio.destination); }
+    if (audio.state === 'suspended' && !document.hidden) audio.resume();
   } catch (e) {}
 }
-document.addEventListener('pointerdown', () => { try { audio = audio || new AudioContext(); audio.resume(); } catch (e) {} });
+function tone(freq, at, len, type, volume, bus) {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(volume, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+  o.connect(g).connect(bus || audio.destination); o.start(at); o.stop(at + len + 0.05);
+}
+function sound(notes, type) {
+  if (!prefs.sfx) return;
+  unlockAudio(); if (!audio) return;
+  notes.forEach((f, i) => tone(f, audio.currentTime + i * 0.14, 0.3, type || 'triangle', 0.16));
+}
+const click = () => { if (prefs.sfx && audio) { tone(720, audio.currentTime, 0.07, 'square', 0.05); tone(1080, audio.currentTime + 0.03, 0.06, 'sine', 0.07); } };
+// Original looping themes: calm menu, tense match, urgent meeting
+const THEMES = {
+  menu: { step: 0.32, bass: [110, 87.3, 130.8, 98], lead: [440, 523, 659, 523, 587, 659, 523, 392] },
+  game: { step: 0.4, bass: [82.4, 82.4, 98, 73.4], lead: [330, 0, 0, 392, 0, 0, 311, 0] },
+  meeting: { step: 0.25, bass: [110, 116.5, 110, 103.8], lead: [880, 0, 880, 0, 932, 0, 880, 0] }
+};
+setInterval(() => {
+  if (!audio || audio.state !== 'running' || !prefs.music) return;
+  const name = !state || state.phase === 'lobby' || state.phase === 'ended' ? 'menu' : state.phase === 'meeting' ? 'meeting' : 'game';
+  const t = THEMES[name];
+  if (nextBeat < audio.currentTime) nextBeat = audio.currentTime + 0.05;
+  while (nextBeat < audio.currentTime + 0.4) {
+    if (beat % 8 === 0) { const f = t.bass[Math.floor(beat / 8) % 4]; tone(f, nextBeat, t.step * 8, 'sine', 0.09, musicBus); tone(f * 1.5, nextBeat, t.step * 8, 'triangle', 0.025, musicBus); }
+    if (name !== 'menu' && beat % 2 === 0) tone(55, nextBeat, 0.18, 'sine', 0.12, musicBus);
+    const lead = t.lead[beat % 8];
+    if (lead) tone(lead, nextBeat, t.step * 1.4, 'triangle', 0.035, musicBus);
+    beat++; nextBeat += t.step;
+  }
+}, 100);
+document.addEventListener('pointerdown', unlockAudio);
+document.addEventListener('click', e => { if (e.target.closest('button,summary,input[type=checkbox]')) { unlockAudio(); click(); } }, true);
+document.addEventListener('visibilitychange', () => { if (audio) document.hidden ? audio.suspend() : audio.resume(); });
+
+function showAudio() {
+  $('audio').style.display = 'grid';
+  $('optMusic').checked = prefs.music; $('optSfx').checked = prefs.sfx; $('optDebug').checked = prefs.debug;
+}
+function savePrefs() {
+  Object.assign(prefs, { music: $('optMusic').checked, sfx: $('optSfx').checked, debug: $('optDebug').checked });
+  localStorage.setItem('siPrefs', JSON.stringify(prefs));
+  if (musicBus) musicBus.gain.value = prefs.music ? 1 : 0;
+  showDebug();
+}
+
+let loadingSince = 0;
+function loading(title, text) {
+  loadingSince = Date.now();
+  $('loadTitle').textContent = title; $('loadText').textContent = text;
+  const bar = $('loadBar'); bar.style.transition = 'none'; bar.style.width = '0';
+  $('loading').style.display = 'grid'; bar.offsetWidth; bar.style.transition = ''; bar.style.width = '100%';
+}
+// Keep it on screen long enough to be read
+function doneLoading(then) {
+  setTimeout(() => { $('loading').style.display = 'none'; if (then) then(); }, Math.max(0, 1700 - (Date.now() - loadingSince)));
+}
 function splash(title, sub, color) {
   const red = title === 'IMPOSTOR' || title === 'IMPOSTER';
   $('splash').className = red ? '' : 'cyan';
@@ -244,7 +329,7 @@ let debug = { acc: null, moved: 0, movingUntil: 0 };
 function debugText() {
   return 'Accuracy: ' + (debug.acc == null ? '-' : Math.round(debug.acc)) + ' m | Distance moved: ' + debug.moved.toFixed(1) + ' m | Status: ' + (Date.now() < debug.movingUntil ? 'MOVING' : 'LOCKED');
 }
-const showDebug = () => document.querySelectorAll('.dbg').forEach(e => { e.textContent = debugText(); });
+const showDebug = () => document.querySelectorAll('.dbg').forEach(e => { e.textContent = debugText(); e.hidden = !prefs.debug; });
 function onFix(p) {
   const z = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
   raw = { acc: z.acc, at: Date.now() };
@@ -311,10 +396,12 @@ async function enter(path) {
   try {
     const name = $('name').value.trim();
     localStorage.setItem('siName', name);
+    const joining = path.endsWith('join');
+    loading(joining ? 'Joining room' : 'Creating room', joining ? 'Connecting to your friends...' : 'Setting up your play area...');
     session = await post(path, { name, code: $('code').value.trim() });
     localStorage.setItem(KEY, JSON.stringify(session));
-    centred = false; keepAwake(); await sync();
-  } catch (e) { toast(e.message); }
+    centred = false; keepAwake(); await sync(); doneLoading();
+  } catch (e) { $('loading').style.display = 'none'; toast(e.message); }
 }
 const HELP = [
   ['1. Gather', 'One player creates a room and shares the code. Meet in a safe open ground. You need 3 or more players.'],
@@ -526,15 +613,21 @@ function render() {
   const v = state;
   $('home').hidden = true; $('room').hidden = false; $('lobby').hidden = v.phase !== 'lobby';
   $('title').textContent = 'Room ' + v.code;
+  $('bigCode').textContent = v.code;
   document.body.classList.toggle('ingame', v.phase !== 'lobby');
   if (v.phase !== 'playing') { sheet = false; sabMenu = false; document.body.classList.remove('sheet'); }
   const p = myPos();
-  $('gps').innerHTML = badge() + '<br><span class="dbg">' + debugText() + '</span><br>' + (p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'Keep this screen open.' : 'Waiting for a location within 20 m accuracy. Go outside and allow location.');
+  $('gps').innerHTML = badge() + '<br><span class="dbg"' + (prefs.debug ? '' : ' hidden') + '>' + debugText() + '</span><br>' + (p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'Keep this screen open.' : 'Waiting for a location within 20 m accuracy. Go outside and allow location.');
   if (v.phase !== lastPhase) { if (v.phase === 'meeting') { buzz(); sound([660, 660, 880], 'square'); }
     if (v.phase === 'ended') { sound([523, 659, 784, 1047]); confetti(); } if (v.phase === 'playing') centred = false; lastPhase = v.phase; }
   let status = '';
   if (v.phase === 'playing') {
-    if (v.gameId !== lastGame) { lastGame = v.gameId; lastNote = 0; splash(v.me.impostor ? 'IMPOSTER' : 'CREWMATE', v.me.impostor ? 'Blend in. Hunt quietly.' : 'Finish your tasks. Trust no one.', v.me.impostor ? '#ff5d5d' : '#57e39a'); sound(v.me.impostor ? [196, 185, 147] : [392, 523, 659, 784]); buzz(); wasAlive = true; }
+    if (v.gameId !== lastGame) {
+      lastGame = v.gameId; lastNote = 0; wasAlive = true;
+      const red = v.me.impostor;
+      if ($('loading').style.display !== 'grid') loading('Starting game', 'Placing tasks and choosing roles...');
+      doneLoading(() => { splash(red ? 'IMPOSTER' : 'CREWMATE', red ? 'Blend in. Hunt quietly.' : 'Finish your tasks. Trust no one.', red ? '#ff5d5d' : '#57e39a'); sound(red ? [196, 185, 147] : [392, 523, 659, 784]); buzz(); });
+    }
     if (wasAlive && !v.me.alive) { flash(); buzz(); }
     wasAlive = v.me.alive;
     if (v.sabotage && !wasSabotage) sound([880, 440, 880, 440], 'square');
@@ -543,9 +636,9 @@ function render() {
     const clock = v.sabotage && v.sabotage.left != null ? v.sabotage.left : v.timeLeft;
     const danger = v.sabotage ? (v.sabotage.kind === 'lights' ? (v.dark ? 'LIGHTS OUT. Go to the switch.' : 'Lights are sabotaged.') : 'REACTOR: two players, one at each point.') : v.bodies.length ? 'Body nearby!' : '';
     status = '<div class="pill"><div class="top"><b style="color:' + (v.me.impostor ? '#f87171' : '#22d3ee') + '">' + (v.me.impostor ? 'IMPOSTER' : 'CREWMATE') + (v.me.alive ? '' : ' (ghost)') + '</b>' +
-      (clock == null ? '' : '<span class="clock">' + Math.floor(clock / 60) + ':' + String(clock % 60).padStart(2, '0') + '</span>') + '<button data-ui="leave" aria-label="Leave">&times;</button></div>' +
+      (clock == null ? '' : '<span class="clock">' + Math.floor(clock / 60) + ':' + String(clock % 60).padStart(2, '0') + '</span>') + '<button data-ui="audio" aria-label="Sound">&#9881;</button><button data-ui="leave" aria-label="Leave">&times;</button></div>' +
       (v.progress ? '<div class="dim">Tasks ' + v.progress.done + ' / ' + v.progress.total + (v.settings.testMode ? ' &middot; TEST MODE' : '') + '</div><div class="bar"><i style="width:' + (v.progress.total ? 100 * v.progress.done / v.progress.total : 0) + '%"></i></div>' : '') +
-      badge() + '<div class="dim dbg">' + debugText() + '</div>' + (danger ? '<div class="alert"><i></i>' + danger + '</div>' : '') + '</div>';
+      badge() + '<div class="dim dbg"' + (prefs.debug ? '' : ' hidden') + '>' + debugText() + '</div>' + (danger ? '<div class="alert"><i></i>' + danger + '</div>' : '') + '</div>';
   }
   paint('status', status);
   drawMap(); renderActions();
@@ -559,6 +652,7 @@ document.addEventListener('click', e => {
   if (b.dataset.ui) {
     const u = b.dataset.ui;
     if (u === 'leave') { if (confirm('Leave this game?')) act({ type: 'leave' }).then(goHome); return; }
+    if (u === 'audio') showAudio();
     if (u === 'map') World.flat = !World.flat;
     if (u === 'tasks') { sheet = !(sheet && !radio); radio = false; }
     if (u === 'radio') { sheet = !(sheet && radio); radio = true; }
@@ -612,7 +706,15 @@ $('tAdd').onclick = () => {
   act({ type: 'addTask', task: { title: $('tTitle').value, type: any ? 'photo' : $('tType').value, anywhere: any, ref: refPhoto, len: $('tLen').value, check: $('tCheck').value, seconds: $('tSecs').value, visual: $('tVisual').checked } });
   $('tTitle').value = ''; $('tCheck').value = ''; refPhoto = null; $('tRefImg').hidden = true;
 };
-$('start').onclick = () => act({ type: 'start' });
+$('start').onclick = async () => {
+  loading('Starting game', 'Placing tasks and choosing roles...');
+  await act({ type: 'start' });
+  if (!state || state.phase === 'lobby') $('loading').style.display = 'none';
+};
+$('gear').onclick = showAudio;
+$('audioClose').onclick = () => $('audio').style.display = 'none';
+['optMusic', 'optSfx', 'optDebug'].forEach(i => $(i).onchange = savePrefs);
+$('copy').onclick = () => { navigator.clipboard?.writeText(state.code).then(() => toast('Room code copied.'), () => toast('Code: ' + state.code)); };
 $('create').onclick = () => enter('/api/create');
 $('join').onclick = () => enter('/api/join');
 $('leave').onclick = () => { if (confirm('Leave this room?')) act({ type: 'leave' }).then(goHome); };
