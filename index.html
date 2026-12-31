@@ -235,21 +235,30 @@ async function act(action) {
   } catch (e) { toast(e.message); }
 }
 
-// GPS pipeline: drop weak fixes, Kalman-smooth, then move only after 3 m of real change
-const MAX_ACC = 20, MIN_MOVE = 3;
-let filt = null, raw = null, redSince = null, warned = false;
+// Stationary lock: a reading moves you only if it leaves the deadzone, then it is eased in
+const MAX_ACC = 20;
+let raw = null, redSince = null, warned = false, lastFix = 0;
+let debug = { acc: null, moved: 0, movingUntil: 0 };
+function debugText() {
+  return 'Accuracy: ' + (debug.acc == null ? '-' : Math.round(debug.acc)) + ' m | Distance moved: ' + debug.moved.toFixed(1) + ' m | Status: ' + (Date.now() < debug.movingUntil ? 'MOVING' : 'LOCKED');
+}
+const showDebug = () => document.querySelectorAll('.dbg').forEach(e => { e.textContent = debugText(); });
 function onFix(p) {
-  const z = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }, t = Date.now();
-  raw = { acc: z.acc, at: t };
-  if (!(z.acc <= MAX_ACC)) return;
-  if (!filt || t - filt.t > 15000) filt = { lat: z.lat, lng: z.lng, v: z.acc * z.acc, t };
-  else {
-    filt.v += Math.min(5, (t - filt.t) / 1000) * 16; // allow for walking or running
-    const k = filt.v / (filt.v + Math.max(9, z.acc * z.acc));
-    filt.lat += k * (z.lat - filt.lat); filt.lng += k * (z.lng - filt.lng); filt.v *= 1 - k; filt.t = t;
+  const z = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+  raw = { acc: z.acc, at: Date.now() };
+  // The same reading can arrive twice (watch and re-check), so apply it once
+  if (p.timestamp === lastFix) return;
+  lastFix = p.timestamp;
+  debug.acc = z.acc;
+  debug.moved = gps ? metres(gps, z) : 0;
+  if (z.acc <= MAX_ACC) {
+    if (!gps) gps = z;
+    else if (debug.moved >= Math.max(5, z.acc * 0.5)) {
+      gps = { lat: 0.25 * z.lat + 0.75 * gps.lat, lng: 0.25 * z.lng + 0.75 * gps.lng, acc: z.acc };
+      debug.movingUntil = Date.now() + 2000;
+    }
   }
-  if (!gps || metres(gps, filt) >= MIN_MOVE) gps = { lat: filt.lat, lng: filt.lng, acc: z.acc };
-  else gps.acc = z.acc;
+  showDebug();
 }
 function watchLocation() {
   if (!navigator.geolocation) { $('gps').textContent = 'This browser has no GPS.'; return; }
@@ -264,6 +273,7 @@ function signal() {
 }
 const badge = () => { const g = signal(); return '<span class="sig" style="color:' + g.color + '">&#9679; GPS ' + g.text + '</span>'; };
 let asked = 0;
+setInterval(showDebug, 500);
 setInterval(() => {
   // Some phones stop reporting while standing still, so ask again before calling the signal lost
   if (navigator.geolocation && (!raw || Date.now() - raw.at > 5000) && Date.now() - asked > 5000) {
@@ -513,7 +523,7 @@ function render() {
   document.body.classList.toggle('ingame', v.phase !== 'lobby');
   if (v.phase !== 'playing') { sheet = false; sabMenu = false; document.body.classList.remove('sheet'); }
   const p = myPos();
-  $('gps').innerHTML = badge() + '<br>' + (p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'Keep this screen open.' : 'Waiting for a location within 20 m accuracy. Go outside and allow location.');
+  $('gps').innerHTML = badge() + '<br><span class="dbg">' + debugText() + '</span><br>' + (p ? (v.settings.testMode ? 'TEST MODE: tap the map to move. ' : '') + 'Keep this screen open.' : 'Waiting for a location within 20 m accuracy. Go outside and allow location.');
   if (v.phase !== lastPhase) { if (v.phase === 'meeting') { buzz(); sound([660, 660, 880], 'square'); }
     if (v.phase === 'ended') { sound([523, 659, 784, 1047]); confetti(); } if (v.phase === 'playing') centred = false; lastPhase = v.phase; }
   let status = '';
@@ -529,7 +539,7 @@ function render() {
     status = '<div class="pill"><div class="top"><b style="color:' + (v.me.impostor ? '#f87171' : '#22d3ee') + '">' + (v.me.impostor ? 'IMPOSTER' : 'CREWMATE') + (v.me.alive ? '' : ' (ghost)') + '</b>' +
       (clock == null ? '' : '<span class="clock">' + Math.floor(clock / 60) + ':' + String(clock % 60).padStart(2, '0') + '</span>') + '<button data-ui="leave" aria-label="Leave">&times;</button></div>' +
       (v.progress ? '<div class="dim">Tasks ' + v.progress.done + ' / ' + v.progress.total + (v.settings.testMode ? ' &middot; TEST MODE' : '') + '</div><div class="bar"><i style="width:' + (v.progress.total ? 100 * v.progress.done / v.progress.total : 0) + '%"></i></div>' : '') +
-      badge() + (danger ? '<div class="alert"><i></i>' + danger + '</div>' : '') + '</div>';
+      badge() + '<div class="dim dbg">' + debugText() + '</div>' + (danger ? '<div class="alert"><i></i>' + danger + '</div>' : '') + '</div>';
   }
   paint('status', status);
   drawMap(); renderActions();
