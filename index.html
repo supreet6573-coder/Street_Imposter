@@ -141,6 +141,14 @@ body:not(.ingame) #room>.row{padding-right:56px}
 #loading h3{font-size:24px;letter-spacing:3px;text-transform:uppercase;margin:26px 0 4px}
 #loading .load{width:240px;height:8px;background:#1e293b;border-radius:9px;overflow:hidden;margin-top:18px}
 #loading .load i{display:block;height:100%;background:linear-gradient(90deg,#06B6D4,#22d3ee);width:0;transition:width 1.6s ease-out}
+/* Weight: deeper presses and sliding panels */
+button{transition:transform .12s cubic-bezier(.2,1.6,.4,1),box-shadow .12s,filter .12s}
+button:active:not(:disabled){transform:translateY(3px) scale(.95);filter:brightness(1.25)}
+body.ingame.sheet #tasks{animation:sheet .32s cubic-bezier(.2,1.2,.4,1)}
+@keyframes sheet{from{transform:translateY(40px);opacity:0}}
+#tasks .card{animation:none}
+#over{animation:fade .35s}
+@keyframes fade{from{opacity:0}}
 </style>
 </head>
 <body>
@@ -225,7 +233,29 @@ let map = null, layer = null, centred = false;
 const cache = {};
 
 // Only rewrite a block when its content changes, so taps are not lost between updates
-function paint(id, html) { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } }
+function paint(id, html) {
+  if (cache[id] === html) return;
+  cache[id] = html;
+  const next = document.createElement(id === 'actions' || id === 'tasks' ? 'div' : $(id).tagName);
+  next.innerHTML = html;
+  morph($(id), next);
+}
+// Change only what differs, so a button being pressed is not replaced under your finger
+function morph(old, next) {
+  const a = [...old.childNodes], b = [...next.childNodes];
+  b.forEach((n, i) => {
+    const o = a[i];
+    if (!o) old.appendChild(n);
+    else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) old.replaceChild(n, o);
+    else if (n.nodeType === 3) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; }
+    else if (n.nodeType === 1) {
+      [...o.attributes].forEach(x => { if (!n.hasAttribute(x.name)) o.removeAttribute(x.name); });
+      [...n.attributes].forEach(x => { if (o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value); });
+      morph(o, n);
+    }
+  });
+  a.slice(b.length).forEach(o => o.remove());
+}
 function toast(text) { const t = $('toast'); t.textContent = text; t.style.display = 'block'; clearTimeout(t.timer); t.timer = setTimeout(() => t.style.display = 'none', 4500); }
 // Audio: every sound is generated on the phone, so there are no files to license or download
 const prefs = Object.assign({ music: true, sfx: true, debug: false, satellite: true }, JSON.parse(localStorage.getItem('siPrefs') || '{}'));
@@ -247,7 +277,8 @@ function sound(notes, type) {
   unlockAudio(); if (!audio) return;
   notes.forEach((f, i) => tone(f, audio.currentTime + i * 0.14, 0.3, type || 'triangle', 0.16));
 }
-const click = () => { if (prefs.sfx && audio) { tone(720, audio.currentTime, 0.07, 'square', 0.05); tone(1080, audio.currentTime + 0.03, 0.06, 'sine', 0.07); } };
+const click = () => { if (navigator.vibrate) navigator.vibrate(18);
+  if (prefs.sfx && audio) { tone(130, audio.currentTime, 0.12, 'sine', 0.22); tone(720, audio.currentTime, 0.07, 'square', 0.05); tone(1080, audio.currentTime + 0.03, 0.06, 'sine', 0.07); } };
 // Original looping themes: calm menu, tense match, urgent meeting
 const THEMES = {
   menu: { step: 0.32, bass: [110, 87.3, 130.8, 98], lead: [440, 523, 659, 523, 587, 659, 523, 392] },

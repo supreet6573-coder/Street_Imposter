@@ -1,6 +1,6 @@
 // 3D world: the real streets as the ground, with characters standing where players really are.
 (function () {
-  let renderer, scene, cam, root, sun, hemi, box, centre = null, me = null, yaw = 0, dist = 22, last = 0, onTap = null;
+  let spin = 0, view = null, photos = [], renderer, scene, cam, root, sun, hemi, box, centre = null, me = null, yaw = 0, dist = 22, last = 0, onTap = null;
   const things = new Map();
   const mat = (c, glow) => new THREE.MeshLambertMaterial({ color: c, emissive: glow ? c : 0x000000, emissiveIntensity: glow ? 0.55 : 0 });
   function mesh(g, m, x, y, z, parent) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; }
@@ -11,8 +11,8 @@
     const g = c.getContext('2d'); g.font = 'bold 46px system-ui,sans-serif'; g.textAlign = 'center';
     const w = Math.min(500, g.measureText(text).width + 36);
     g.fillStyle = 'rgba(8,12,24,.82)'; g.fillRect(256 - w / 2, 14, w, 68); g.fillStyle = color || '#fff'; g.fillText(text, 256, 64, 480);
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
-    s.scale.set(5.6, 1.05, 1); s.renderOrder = 10; return s;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false, fog: false }));
+    s.scale.set(0.22, 0.0413, 1); s.center.set(0.5, -0.5); // sits just above its owner on screen s.renderOrder = 10; return s;
   }
   // Original "explorer" character: coat, round head, peaked cap, legs that walk
   function explorer(color) {
@@ -77,8 +77,17 @@
           g.filter = 'none'; g.globalCompositeOperation = 'screen'; g.fillStyle = '#172554'; g.fillRect(0, 0, 256, 256);
           tex = new THREE.CanvasTexture(c);
         }
-        tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-        const t = mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshLambertMaterial({ map: tex }), (x + 0.5 - tx) * size, 0, (y + 0.5 - ty) * size, root);
+        if (sat) {
+          // Lift contrast and colour so roofs and lanes stand out in sunlight
+          const c = document.createElement('canvas'); c.width = raw.image.width; c.height = raw.image.height;
+          const g = c.getContext('2d'); g.filter = 'brightness(1.12) contrast(1.18) saturate(1.2)'; g.drawImage(raw.image, 0, 0);
+          tex = new THREE.CanvasTexture(c);
+        }
+        tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        // A photo already has its own light, so it is drawn at full brightness
+        const material = sat ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ map: tex });
+        if (sat) photos.push(material);
+        const t = mesh(new THREE.PlaneGeometry(size, size), material, (x + 0.5 - tx) * size, 0, (y + 0.5 - ty) * size, root);
         t.rotation.x = -Math.PI / 2; t.receiveShadow = true; t.castShadow = false;
       }, undefined, () => { if (sat && window.onTileError) window.onTileError(); });
     }
@@ -92,13 +101,14 @@
     sun = new THREE.DirectionalLight(0xfff0d0, 2.2); sun.position.set(30, 55, 20); sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60 }); scene.add(sun, sun.target);
     let down = null, pinch = 0;
+    pointersDown = () => pts.size > 0;
     const cv = renderer.domElement; cv.style.touchAction = 'none';
     const pts = new Map();
     cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); down = { x: e.clientX, y: e.clientY, moved: false }; pinch = 0; };
     cv.onpointermove = e => {
       const old = pts.get(e.pointerId); if (!old) return; pts.set(e.pointerId, e);
-      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) dist = Math.max(10, Math.min(90, dist * pinch / d)); pinch = d; if (down) down.moved = true; return; }
-      yaw -= (e.clientX - old.clientX) * 0.008; if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) dist = Math.max(9, Math.min(45, dist * pinch / d)); pinch = d; if (down) down.moved = true; return; }
+      yaw -= (e.clientX - old.clientX) * 0.008; spin = -(e.clientX - old.clientX) * 0.008; if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
     };
     cv.onpointercancel = e => pts.delete(e.pointerId);
     cv.onpointerup = e => {
@@ -129,13 +139,21 @@
     if (halo) { halo.position.set(mine.x, 0.07, mine.z); halo.scale.setScalar(Math.max(1, me.acc || 1)); halo.visible = !!me.acc; }
     rings.forEach((r, i) => { const k = (t / 2.4 + i / 3) % 1; r.position.set(mine.x, 0.1, mine.z); r.scale.setScalar(1 + k * 16); r.material.opacity = 0.7 * (1 - k); });
     const flat = window.World.flat;
-    cam.position.set(mine.x + Math.sin(yaw) * dist * (flat ? 0.02 : 0.75), dist * (flat ? 1.8 : 0.7), mine.z + Math.cos(yaw) * dist * (flat ? 0.02 : 0.75));
-    cam.lookAt(mine.x, 1.5, mine.z);
+    if (!pointersDown()) { yaw += spin; spin *= Math.pow(0.02, dt * 2); }
+    const want = { x: mine.x, z: mine.z, dist, tilt: flat ? 1 : 0, yaw };
+    if (!view) view = { ...want };
+    const ease = 1 - Math.exp(-dt * 7);
+    for (const k in want) view[k] += (want[k] - view[k]) * ease;
+    const back = view.dist * (0.75 - 0.73 * view.tilt), up = view.dist * (0.7 + 0.8 * view.tilt);
+    cam.position.set(view.x + Math.sin(view.yaw) * back, up, view.z + Math.cos(view.yaw) * back);
+    cam.lookAt(view.x, 1.5, view.z);
+    // Grow characters a little when zoomed out so they stay visible
+    for (const o of things.values()) if (o.walks) o.obj.scale.setScalar(1.35 * Math.max(1, view.dist * (1 + view.tilt) / 24));
     sun.position.set(mine.x + 30, 55, mine.z + 20); sun.target.position.copy(mine);
     renderer.render(scene, cam);
   }
   // items: [{key, kind, pos, color, name}]
-  let rings = [], halo = null;
+  let rings = [], halo = null, pointersDown = () => false;
   window.World = {
     flat: false,
     update(el, state, pos, items, tap) {
@@ -143,7 +161,7 @@
       const key = state.gameId + (state.sat ? ':sat' : ':street');
       if (!root || root.userData.key !== key) {
         if (root) scene.remove(root);
-        root = new THREE.Group(); root.userData.key = key; scene.add(root); things.clear(); centre = state.centre; ground(state.sat);
+        root = new THREE.Group(); root.userData.key = key; scene.add(root); things.clear(); photos = []; view = null; centre = state.centre; ground(state.sat);
         const p = plaza(state.settings.playRadius); root.add(p);
         rings = [0, 1, 2].map(() => { const r = mesh(new THREE.RingGeometry(0.93, 1, 64), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, side: THREE.DoubleSide, depthWrite: false }), 0, 0.1, 0, root); r.rotation.x = -Math.PI / 2; r.castShadow = false; return r; });
         halo = mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.14, depthWrite: false }), 0, 0.07, 0, root); halo.rotation.x = -Math.PI / 2; halo.castShadow = false;
@@ -167,7 +185,10 @@
       }
       for (const [k, o] of things) if (!seen.has(k)) { root.remove(o.obj); things.delete(k); }
       const sky = state.dark ? 0x02030a : state.sabotage ? 0x3b0d14 : 0x0f172a;
-      scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, state.dark ? 14 : 60, state.dark ? 40 : 230);
+      // No haze over the photo unless the lights are out
+      const clear = state.sat && !state.sabotage;
+      scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, state.dark ? 14 : clear ? 300 : 60, state.dark ? 40 : clear ? 800 : 230);
+      photos.forEach(m => m.color.setScalar(state.dark ? 0.12 : state.sabotage ? 0.6 : 1));
       hemi.intensity = state.dark ? 0.25 : 1.9; sun.intensity = state.dark ? 0.1 : 2.2;
     }
   };
